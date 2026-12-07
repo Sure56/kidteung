@@ -223,7 +223,14 @@ async function api(url, options = {}) {
     ...options,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `เกิดข้อผิดพลาด (${res.status})`);
+  if (!res.ok) {
+    if (res.status === 401 && currentUser && !url.startsWith('/api/auth/')) {
+      document.querySelectorAll('.modal-overlay').forEach((m) => m.classList.add('hidden'));
+      enterLanding();
+      openAuthModal('login');
+    }
+    throw new Error(data.error || `เกิดข้อผิดพลาด (${res.status})`);
+  }
   return data;
 }
 
