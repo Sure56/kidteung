@@ -173,6 +173,28 @@ async function runTests() {
     assert.strictEqual(voiceMsgRes.status, 201);
     assert.strictEqual(voiceMsgRes.json.userMessage.audioData, tinyAudio);
 
+    console.log('6.8. Testing v3.0 Fast Call Turn, Incoming Call Greeting, Album & Wallpaper...');
+    const callTurnRes = await req('POST', `/api/personas/${starterId}/call-turn`, {
+      text: 'ฮัลโหลยาย สบายดีไหม',
+    });
+    assert.strictEqual(callTurnRes.status, 200);
+    assert.ok(callTurnRes.json.assistantMessage && callTurnRes.json.assistantMessage.content.length > 0);
+
+    const callGreetRes = await req('POST', `/api/personas/${starterId}/call-greeting`);
+    assert.strictEqual(callGreetRes.status, 200);
+    assert.ok(callGreetRes.json.assistantMessage && callGreetRes.json.assistantMessage.content.length > 0);
+
+    const trigCallRes = await req('POST', `/api/personas/${starterId}/trigger-incoming-call`);
+    assert.strictEqual(trigCallRes.status, 200);
+
+    const albumRes = await req('GET', `/api/personas/${starterId}/photos`);
+    assert.strictEqual(albumRes.status, 200);
+    assert.ok(Array.isArray(albumRes.json.photos) && albumRes.json.photos.length >= 2);
+
+    const wpRes = await req('PATCH', '/api/auth/profile', { wallpaper: 'sunset' });
+    assert.strictEqual(wpRes.status, 200);
+    assert.strictEqual(wpRes.json.user.wallpaper, 'sunset');
+
     console.log('7. Testing account deletion...');
     const delRes = await req('DELETE', '/api/auth/account');
     assert.strictEqual(delRes.status, 200);

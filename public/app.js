@@ -30,8 +30,13 @@ let currentCallAudio = null;
 // Local preferences before login
 let localTheme = localStorage.getItem('kt_theme') || 'light';
 let localLargeText = localStorage.getItem('kt_large_text') === '1';
+let localWallpaper = localStorage.getItem('kt_wallpaper') || 'warm';
 let soundEnabled = localStorage.getItem('kt_sound') !== '0';
 let soundStyle = localStorage.getItem('kt_sound_style') || 'line';
+
+// Incoming call & ringtone state (v3.0)
+let incomingCallData = null;
+let ringtoneTimer = null;
 
 // Minimal SVG icons
 const ICON_MOON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
@@ -183,10 +188,12 @@ function playChime(type = 'receive', styleOverride = null) {
 function applyAppearance() {
   const theme = currentUser ? currentUser.theme : localTheme;
   const large = currentUser ? currentUser.largeText : localLargeText;
+  const wallpaper = currentUser ? currentUser.wallpaper || 'warm' : localWallpaper;
   soundEnabled = currentUser ? currentUser.soundEnabled : soundEnabled;
 
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.setAttribute('data-large-text', large ? 'true' : 'false');
+  document.documentElement.setAttribute('data-wallpaper', wallpaper);
 
   const landingThemeBtn = document.getElementById('landingThemeBtn');
   if (landingThemeBtn) {
@@ -831,6 +838,11 @@ function openPersonaModal(persona = null) {
   document.getElementById('personaProactivePhoto').checked = Boolean(
     persona?.proactive_photo_enabled
   );
+  const callCheck = document.getElementById('personaProactiveCall');
+  if (callCheck) {
+    callCheck.checked = Boolean(persona?.proactive_call_enabled);
+    document.getElementById('testIncomingCallWrap')?.classList.toggle('hidden', !isEdit);
+  }
 
   document.getElementById('personaVoicePreset').value = persona?.voice_preset || 'Kore';
   document.getElementById('personaVoiceConsent').checked = Boolean(persona?.voice_consent);
@@ -914,6 +926,11 @@ function openProfileModal() {
   document.getElementById('profApiKey').value = '';
   const soundSelect = document.getElementById('profSoundStyle');
   if (soundSelect) soundSelect.value = soundStyle;
+
+  const activeWp = currentUser.wallpaper || localWallpaper || 'warm';
+  document.querySelectorAll('#wallpaperPicker .wp-chip').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.wp === activeWp);
+  });
 
   const engineSel = document.getElementById('profAiEngine');
   if (engineSel) engineSel.value = currentUser.aiEngine || 'gemini';
@@ -1164,63 +1181,192 @@ function updateCallTimer() {
   document.getElementById('callTimer').textContent = `${mm}:${ss}`;
 }
 
-async function speakCallReply(personaId, text) {
-  const ring = document.getElementById('callAvatarRing');
-  const statusEl = document.getElementById('callStatusText');
-  ring.classList.add('active');
-  statusEl.textContent = 'กำลังพูด...';
-
+// ================= RINGTONE, BULLETPROOF CALL AUDIO & INCOMING CALLS (v3.0) =================
+function unlockCallAudio() {
   try {
-    const res = await api(`/api/personas/${personaId}/tts`, {
-      method: 'POST',
-      body: JSON.stringify({ text }),
-    });
-    if (res.audioDataUrl && callActive) {
-      await new Promise((resolve) => {
-        currentCallAudio = new Audio(res.audioDataUrl);
-        currentCallAudio.onended = resolve;
-        currentCallAudio.onerror = resolve;
-        currentCallAudio.play().catch(resolve);
-      });
-      currentCallAudio = null;
-      ring.classList.remove('active');
-      if (callActive) statusEl.textContent = 'กดปุ่มไมค์เพื่อพูดต่อได้เลยครับ';
-      return;
+    getAudioCtx();
+    const player = document.getElementById('callAudioPlayer');
+    if (player && !player.dataset.unlocked) {
+      player.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      player.play().then(() => {
+        player.pause();
+        player.dataset.unlocked = '1';
+      }).catch(() => {});
+    }
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.getVoices();
     }
   } catch {}
+}
 
-  // Browser Web Speech Synthesis fallback (works offline!)
-  if ('speechSynthesis' in window && callActive) {
+function playRingtoneOnce() {
+  if (!soundEnabled) return;
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5]; // Warm C-major marimba arpeggio
+    notes.forEach((freq, idx) => {
+      playTone(ctx, {
+        freq,
+        start: now + idx * 0.14,
+        duration: 0.24,
+        type: 'triangle',
+        volume: 0.09,
+      });
+    });
+  } catch {}
+}
+
+function startRingtone() {
+  stopRingtone();
+  playRingtoneOnce();
+  ringtoneTimer = setInterval(playRingtoneOnce, 2200);
+}
+
+function stopRingtone() {
+  if (ringtoneTimer) {
+    clearInterval(ringtoneTimer);
+    ringtoneTimer = null;
+  }
+}
+
+function showIncomingCall(payload) {
+  if (callActive || !payload) return;
+  incomingCallData = payload;
+  document.getElementById('incomingCallName').textContent = payload.personaName || 'คนที่คิดถึง';
+  document.getElementById('incomingCallRel').textContent = `${payload.relationship || 'คนสำคัญ'} • กำลังโทรหาคุณ...`;
+  renderAvatar(document.getElementById('incomingCallAvatar'), {
+    name: payload.personaName,
+    avatar_data: payload.avatarData,
+  });
+  openModal('incomingCallModal');
+  startRingtone();
+  showDesktopNotification(
+    `${payload.personaName || 'คิดถึง'} กำลังโทรหาคุณ`,
+    'แตะเพื่อรับสายพูดคุยด้วยเสียง',
+    payload.avatarData
+  );
+}
+
+function declineIncomingCall() {
+  stopRingtone();
+  incomingCallData = null;
+  closeModal('incomingCallModal');
+}
+
+async function acceptIncomingCall() {
+  if (!incomingCallData) return;
+  const target = incomingCallData;
+  stopRingtone();
+  unlockCallAudio();
+  closeModal('incomingCallModal');
+  incomingCallData = null;
+
+  if (target.personaId && target.personaId !== activePersonaId) {
+    await selectPersona(target.personaId);
+  }
+  startVoiceCall({ isIncoming: true });
+
+  const statusEl = document.getElementById('callStatusText');
+  const transcriptEl = document.getElementById('callTranscript');
+  statusEl.textContent = 'เชื่อมต่อสายแล้ว กำลังพูด...';
+
+  try {
+    const res = await api(`/api/personas/${target.personaId}/call-greeting`, { method: 'POST' });
+    if (!callActive) return;
+    if (res.assistantMessage) {
+      if (!currentMessages.some((m) => m.id === res.assistantMessage.id)) {
+        currentMessages.push(res.assistantMessage);
+        renderMessages();
+      }
+      transcriptEl.textContent = `${target.personaName}: "${res.assistantMessage.content}"`;
+      await playCallAudio(res.audioDataUrl, res.assistantMessage.content);
+    }
+  } catch (err) {
+    if (callActive) statusEl.textContent = `รับสายแล้ว กดปุ่มไมค์พูดได้เลยครับ`;
+  }
+}
+
+async function playCallAudio(audioDataUrl, fallbackText) {
+  const ring = document.getElementById('callAvatarRing');
+  const wave = document.getElementById('callWave');
+  const statusEl = document.getElementById('callStatusText');
+  ring.classList.add('active');
+  wave?.classList.remove('hidden');
+  statusEl.textContent = audioDataUrl ? 'กำลังพูด (เสียง Gemini TTS)...' : 'กำลังพูด...';
+
+  let playedRealAudio = false;
+  if (audioDataUrl && callActive) {
+    try {
+      const player = document.getElementById('callAudioPlayer');
+      if (player) {
+        player.pause();
+        player.src = audioDataUrl;
+        player.volume = 1;
+        await new Promise((resolve, reject) => {
+          player.onended = () => {
+            playedRealAudio = true;
+            resolve();
+          };
+          player.onerror = reject;
+          const playPromise = player.play();
+          if (playPromise) {
+            playPromise.catch(reject);
+          }
+        });
+      }
+    } catch {
+      playedRealAudio = false;
+    }
+  }
+
+  // Bulletproof Browser TTS fallback (with Thai voice selection & Chrome resume fix)
+  if (!playedRealAudio && 'speechSynthesis' in window && callActive && fallbackText) {
     await new Promise((resolve) => {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'th-TH';
-      u.rate = 0.96;
-      u.onend = resolve;
-      u.onerror = resolve;
-      window.speechSynthesis.speak(u);
+      try {
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.resume();
+        const u = new SpeechSynthesisUtterance(fallbackText);
+        u.lang = 'th-TH';
+        u.rate = 0.98;
+        u.volume = 1;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const thVoice = voices.find((v) => /th/i.test(v.lang));
+        if (thVoice) u.voice = thVoice;
+        u.onend = resolve;
+        u.onerror = resolve;
+        window.speechSynthesis.speak(u);
+      } catch {
+        resolve();
+      }
     });
   }
+
   ring.classList.remove('active');
+  wave?.classList.add('hidden');
   if (callActive) statusEl.textContent = 'กดปุ่มไมค์เพื่อพูดต่อได้เลยครับ';
 }
 
-function startVoiceCall() {
+function startVoiceCall({ isIncoming = false } = {}) {
   const p = getActivePersona();
   if (!p) return showToast('กรุณาเลือกห้องแชทก่อนโทรครับ');
 
+  unlockCallAudio();
   callActive = true;
   callSeconds = 0;
   document.getElementById('callTimer').textContent = '00:00';
   document.getElementById('callPersonaName').textContent = p.name;
   renderAvatar(document.getElementById('callAvatar'), p);
-  document.getElementById('callStatusText').textContent = p.voice_sample_name
-    ? `พร้อมคุยด้วยเสียง (${p.voice_sample_name}) • กดปุ่มไมค์เพื่อพูด`
-    : 'กดปุ่มไมค์เพื่อเริ่มพูดคุย (อัปโหลดเสียงต้นฉบับได้ที่หน้าแก้ไขนิสัย)';
+  document.getElementById('callStatusText').textContent = isIncoming
+    ? 'กำลังรับสาย...'
+    : p.voice_sample_name
+      ? `พร้อมคุยด้วยเสียง (${p.voice_sample_name}) • กดปุ่มไมค์เพื่อพูด`
+      : 'เชื่อมต่อสายแล้ว • กดปุ่มไมค์เพื่อพูดได้เลยครับ';
   document.getElementById('callTranscript').textContent = '';
 
   openModal('voiceCallModal');
-  playChime('receive');
+  if (!isIncoming) playChime('receive');
   clearInterval(callTimerInterval);
   callTimerInterval = setInterval(updateCallTimer, 1000);
 }
@@ -1232,14 +1378,16 @@ function hangupVoiceCall() {
     try { speechRecognition.stop(); } catch {}
     speechRecognition = null;
   }
-  if (currentCallAudio) {
-    currentCallAudio.pause();
-    currentCallAudio = null;
+  const player = document.getElementById('callAudioPlayer');
+  if (player) {
+    player.pause();
+    player.currentTime = 0;
   }
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
   document.getElementById('callMicBtn').classList.remove('listening');
   document.getElementById('callMicLabel').textContent = 'กดพูด';
   document.getElementById('callAvatarRing').classList.remove('active');
+  document.getElementById('callWave')?.classList.add('hidden');
   closeModal('voiceCallModal');
 }
 
@@ -1250,31 +1398,64 @@ async function handleVoiceTurn(spokenText) {
   const transcriptEl = document.getElementById('callTranscript');
   const statusEl = document.getElementById('callStatusText');
   transcriptEl.textContent = `คุณ: "${spokenText}"`;
-  statusEl.textContent = `${p.name} กำลังฟังและคิดคำตอบ...`;
+  statusEl.textContent = `${p.name} กำลังตอบ...`;
 
   try {
-    const data = await api(`/api/personas/${p.id}/messages`, {
+    // Ultra-fast single-round-trip voice call endpoint!
+    const data = await api(`/api/personas/${p.id}/call-turn`, {
       method: 'POST',
-      body: JSON.stringify({ content: spokenText }),
+      body: JSON.stringify({ text: spokenText }),
     });
+    if (!callActive) return;
+
     if (activePersonaId === p.id) {
-      if (!currentMessages.some((m) => m.id === data.userMessage.id)) {
+      if (data.userMessage && !currentMessages.some((m) => m.id === data.userMessage.id)) {
         currentMessages.push(data.userMessage);
       }
-      if (!currentMessages.some((m) => m.id === data.assistantMessage.id)) {
+      if (data.assistantMessage && !currentMessages.some((m) => m.id === data.assistantMessage.id)) {
         currentMessages.push(data.assistantMessage);
       }
       renderMessages();
     }
-    const reply = data.assistantMessage.content;
+    const reply = data.assistantMessage?.content || '';
     transcriptEl.textContent = `${p.name}: "${reply}"`;
-    await speakCallReply(p.id, reply);
+    await playCallAudio(data.audioDataUrl, reply);
   } catch (err) {
     statusEl.textContent = `เกิดข้อผิดพลาด: ${err.message}`;
   }
 }
 
+async function openAlbumModal() {
+  const p = getActivePersona();
+  if (!p) return showToast('กรุณาเลือกห้องแชทก่อนครับ');
+  document.getElementById('albumModalTitle').textContent = `อัลบั้มรูปกับ ${p.name}`;
+  const grid = document.getElementById('albumGrid');
+  grid.innerHTML = `<div class="help-text">กำลังโหลดรูปภาพ...</div>`;
+  openModal('albumModal');
+  try {
+    const data = await api(`/api/personas/${p.id}/photos`);
+    const photos = data.photos || [];
+    if (!photos.length) {
+      grid.innerHTML = `<div class="help-text">ยังไม่มีรูปภาพในห้องแชทนี้ ลองกดปุ่มรูปภาพด้านล่างเพื่อส่งรูปแรกได้เลยครับ</div>`;
+      return;
+    }
+    grid.innerHTML = '';
+    for (const item of photos) {
+      const card = document.createElement('div');
+      card.className = 'album-card';
+      card.innerHTML = `<img src="${item.imageData}" alt="รูปภาพ" /><span>${escapeHtml(
+        item.caption || formatDateLabel(item.createdAt)
+      )}</span>`;
+      card.addEventListener('click', () => window.open(item.imageData, '_blank'));
+      grid.appendChild(card);
+    }
+  } catch (err) {
+    grid.innerHTML = `<div class="form-error">${escapeHtml(err.message)}</div>`;
+  }
+}
+
 function toggleCallMic() {
+  unlockCallAudio();
   const micBtn = document.getElementById('callMicBtn');
   const micLabel = document.getElementById('callMicLabel');
   const statusEl = document.getElementById('callStatusText');
@@ -1385,6 +1566,13 @@ function connectEventStream() {
         showToast(`${personaName || 'คนที่คิดถึง'} ส่งข้อความถึงคุณ`);
         showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data);
       }
+    } catch {}
+  });
+
+  eventSource.addEventListener('incoming_call', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      showIncomingCall(data);
     } catch {}
   });
 
@@ -1604,6 +1792,7 @@ function bindEvents() {
       proactive_enabled: document.getElementById('personaProactive').checked,
       proactive_frequency: document.getElementById('personaProactiveFreq').value,
       proactive_photo_enabled: document.getElementById('personaProactivePhoto').checked,
+      proactive_call_enabled: document.getElementById('personaProactiveCall')?.checked || false,
       voice_preset: document.getElementById('personaVoicePreset').value,
       voice_sample_name: pendingVoiceName,
       voice_sample_data: pendingVoiceData,
@@ -1679,6 +1868,51 @@ function bindEvents() {
   document.getElementById('cancelRecordingBtn')?.addEventListener('click', () => {
     recordingCanceled = true;
     if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+  });
+
+  // v3.0 bindings: Incoming calls, test voice, album, wallpapers, mood chips
+  document.getElementById('openAlbumBtn')?.addEventListener('click', openAlbumModal);
+  document.getElementById('acceptIncomingBtn')?.addEventListener('click', acceptIncomingCall);
+  document.getElementById('declineIncomingBtn')?.addEventListener('click', declineIncomingCall);
+  document.getElementById('callTestVoiceBtn')?.addEventListener('click', async () => {
+    unlockCallAudio();
+    const p = getActivePersona();
+    if (!p) return;
+    const sample = `สวัสดีครับ ได้ยินเสียงของ${p.name}ชัดเจนไหมครับ`;
+    const res = await api(`/api/personas/${p.id}/tts`, {
+      method: 'POST',
+      body: JSON.stringify({ text: sample }),
+    }).catch(() => ({ audioDataUrl: null }));
+    await playCallAudio(res.audioDataUrl, sample);
+  });
+
+  document.getElementById('testIncomingCallBtn')?.addEventListener('click', async () => {
+    const id = document.getElementById('personaIdInput').value;
+    if (!id) return;
+    closeModal('personaModal');
+    showToast('กำลังจะโทรเข้ามาใน 2 วินาที...');
+    await sleep(1800);
+    await api(`/api/personas/${id}/trigger-incoming-call`, { method: 'POST' }).catch(() => {});
+  });
+
+  document.querySelectorAll('#wallpaperPicker .wp-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const wp = btn.dataset.wp || 'warm';
+      localWallpaper = wp;
+      localStorage.setItem('kt_wallpaper', wp);
+      if (currentUser) currentUser.wallpaper = wp;
+      document.querySelectorAll('#wallpaperPicker .wp-chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.wp === wp);
+      });
+      applyAppearance();
+    });
+  });
+
+  document.querySelectorAll('.mood-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      messageInput.value = chip.dataset.mood || '';
+      messageForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    });
   });
 
   // Voice call & photo attachment events
@@ -1774,6 +2008,7 @@ function bindEvents() {
       ollamaUrl: document.getElementById('profOllamaUrl').value.trim(),
       ollamaModel: document.getElementById('profOllamaModel').value.trim(),
       allow18Plus: document.getElementById('profAllow18').checked,
+      wallpaper: currentUser?.wallpaper || localWallpaper || 'warm',
     };
     const keyVal = document.getElementById('profApiKey').value.trim();
     if (keyVal) payload.apiKey = keyVal;

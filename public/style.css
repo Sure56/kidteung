@@ -1184,6 +1184,119 @@ button, input, textarea, select {
   font-size: calc(13.5px * var(--font-scale));
 }
 
+/* Curated Chat Wallpapers (v3.0) */
+[data-wallpaper="sky"] .chat-panel {
+  background: linear-gradient(180deg, #ddeaf4 0%, #edf4f8 100%);
+}
+[data-wallpaper="garden"] .chat-panel {
+  background: linear-gradient(180deg, #dde9df 0%, #eff5ef 100%);
+}
+[data-wallpaper="sunset"] .chat-panel {
+  background: linear-gradient(180deg, #f5e2d8 0%, #f8f0e7 100%);
+}
+[data-wallpaper="night"] .chat-panel {
+  background: linear-gradient(180deg, #161d2b 0%, #1c2433 100%);
+}
+[data-theme="dark"][data-wallpaper="sky"] .chat-panel {
+  background: linear-gradient(180deg, #16212e 0%, #131922 100%);
+}
+[data-theme="dark"][data-wallpaper="garden"] .chat-panel {
+  background: linear-gradient(180deg, #16231c 0%, #121814 100%);
+}
+[data-theme="dark"][data-wallpaper="sunset"] .chat-panel {
+  background: linear-gradient(180deg, #271b1c 0%, #191416 100%);
+}
+
+.wallpaper-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.wp-chip {
+  background: var(--surface-soft);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.wp-chip.active, .wp-chip:hover {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.mood-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.mood-chip {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+.mood-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+}
+.album-card {
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+.album-card img { width: 100%; height: 120px; object-fit: cover; display: block; }
+.album-card span {
+  display: block;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.call-btn.accept { background: #3ea865; }
+.call-btn.secondary { width: 58px; height: 58px; background: rgba(255, 255, 255, 0.14); }
+.call-avatar-ring.ringing {
+  animation: callRingPulse 1.4s infinite ease-out;
+}
+@keyframes callRingPulse {
+  0% { box-shadow: 0 0 0 0 rgba(78, 168, 101, 0.55); }
+  100% { box-shadow: 0 0 0 26px rgba(78, 168, 101, 0); }
+}
+
+.audio-wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+.audio-wave span {
+  width: 4px;
+  height: 8px;
+  border-radius: 999px;
+  background: #6cc99b;
+  animation: waveBar 0.8s infinite ease-in-out;
+}
+.audio-wave span:nth-child(2) { animation-delay: 0.15s; }
+.audio-wave span:nth-child(3) { animation-delay: 0.3s; }
+.audio-wave span:nth-child(4) { animation-delay: 0.45s; }
+.audio-wave span:nth-child(5) { animation-delay: 0.6s; }
+@keyframes waveBar {
+  0%, 100% { height: 6px; opacity: 0.5; }
+  50% { height: 22px; opacity: 1; }
+}
+
 .mobile-only { display: none; }
 
 @media (max-width: 860px) {

@@ -215,6 +215,9 @@
           </div>
         </div>
         <div class="chat-header-right">
+          <button class="icon-btn" id="openAlbumBtn" title="อัลบั้มรูปของเรา" aria-label="อัลบั้มรูป">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
           <button class="icon-btn" id="openMemoryBtn" title="สมุดความทรงจำระยะยาว" aria-label="สมุดความทรงจำ">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           </button>
@@ -254,7 +257,13 @@
             </svg>
           </div>
           <h3>เริ่มทักทายได้เลย</h3>
-          <p>พิมพ์เล่าเรื่องวันนี้ หรือกด <strong>เพิ่มคนใหม่</strong> เพื่อสร้างห้องแชทกับคนที่คุณคิดถึง</p>
+          <p>พิมพ์เล่าเรื่องวันนี้ หรือแตะความรู้สึกด้านล่างเพื่อเริ่มคุยได้เลยครับ</p>
+          <div class="mood-chips">
+            <button type="button" class="mood-chip" data-mood="วันนี้เหนื่อยมากเลย ขอนั่งพักคุยด้วยหน่อยนะ">วันนี้เหนื่อยจัง</button>
+            <button type="button" class="mood-chip" data-mood="คิดถึงจังเลย วันนี้เป็นยังไงบ้าง">คิดถึงมากเลย</button>
+            <button type="button" class="mood-chip" data-mood="วันนี้รู้สึกเหงาๆ อยู่เป็นเพื่อนหน่อยนะ">เหงาๆ อยากมีคนคุย</button>
+            <button type="button" class="mood-chip" data-mood="มีเรื่องอยากเล่าให้ฟัง ว่างฟังไหม">มีเรื่องอยากเล่า</button>
+          </div>
         </div>
       </section>
 
@@ -429,6 +438,13 @@
             <input type="checkbox" id="personaProactivePhoto" />
             <span>อนุญาตให้สุ่มส่งรูปภาพมาให้ดูเอง เหมือนถ่ายส่งมาอวด (เช่น ดอกไม้/ท้องฟ้า)</span>
           </label>
+          <label class="check-row">
+            <input type="checkbox" id="personaProactiveCall" />
+            <span>อนุญาตให้ AI สุ่มโทรหาเองเป็นครั้งคราว (มีเสียงเรียกเข้าและปุ่มรับสาย)</span>
+          </label>
+          <div id="testIncomingCallWrap" class="hidden" style="margin-left:24px;">
+            <button type="button" class="btn-ghost" id="testIncomingCallBtn" style="padding:6px 14px;font-size:13px;">ลองให้โทรเข้ามาตอนนี้</button>
+          </div>
         </div>
 
         <hr class="divider" />
@@ -502,6 +518,15 @@
             <option value="messenger">สไตล์ Messenger (ป๊อป-ติ๊ง เด้งๆ)</option>
           </select>
           <button type="button" class="btn-ghost" id="testSoundBtn" style="padding:8px 14px;flex-shrink:0;">ลองฟัง</button>
+        </div>
+
+        <label class="form-label" for="profWallpaper">พื้นหลังห้องแชท (Wallpaper)</label>
+        <div class="wallpaper-grid" id="wallpaperPicker">
+          <button type="button" class="wp-chip active" data-wp="warm">ครีมอบอุ่น</button>
+          <button type="button" class="wp-chip" data-wp="sky">ฟ้าอ่อนยามเช้า</button>
+          <button type="button" class="wp-chip" data-wp="garden">สวนใบไม้</button>
+          <button type="button" class="wp-chip" data-wp="sunset">เย็นละมุน</button>
+          <button type="button" class="wp-chip" data-wp="night">กลางคืนสงบ</button>
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;">
@@ -644,8 +669,48 @@
     </div>
   </div>
 
-  <!-- ================= VOICE CALL MODAL (PHASE 3) ================= -->
+  <!-- ================= PHOTO ALBUM MODAL (v3.0) ================= -->
+  <div class="modal-overlay hidden" id="albumModal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="albumModalTitle">อัลบั้มรูปของเรา</h3>
+        <button class="icon-btn close-modal" data-close="albumModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="albumGrid" class="album-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= AI INCOMING CALL MODAL (v3.0) ================= -->
+  <div class="modal-overlay hidden" id="incomingCallModal">
+    <div class="call-screen incoming-ring">
+      <div class="call-top">
+        <span class="call-badge">สายเรียกเข้า...</span>
+      </div>
+      <div class="call-center">
+        <div class="call-avatar-ring ringing">
+          <div class="avatar-circle lg" id="incomingCallAvatar">ค</div>
+        </div>
+        <h3 id="incomingCallName">คุณยาย</h3>
+        <p id="incomingCallRel" class="call-status">กำลังโทรหาคุณ...</p>
+      </div>
+      <div class="call-controls">
+        <button type="button" class="call-btn hangup" id="declineIncomingBtn" title="ปฏิเสธสาย">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg>
+          <span>วางสาย</span>
+        </button>
+        <button type="button" class="call-btn accept" id="acceptIncomingBtn" title="รับสาย">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          <span>รับสาย</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= VOICE CALL MODAL (v3.0 FAST + AUDIO WAVE) ================= -->
   <div class="modal-overlay hidden" id="voiceCallModal">
+    <audio id="callAudioPlayer" playsinline hidden></audio>
     <div class="call-screen">
       <div class="call-top">
         <span class="call-badge">การโทรด้วยเสียง</span>
@@ -656,10 +721,17 @@
           <div class="avatar-circle lg" id="callAvatar">ค</div>
         </div>
         <h3 id="callPersonaName">คุณยาย</h3>
+        <div class="audio-wave hidden" id="callWave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
         <p id="callStatusText" class="call-status">กดปุ่มไมค์เพื่อเริ่มพูดคุยได้เลยครับ</p>
         <div id="callTranscript" class="call-transcript"></div>
       </div>
       <div class="call-controls">
+        <button type="button" class="call-btn secondary" id="callTestVoiceBtn" title="ทดสอบเสียงพูด">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>ลองเสียง</span>
+        </button>
         <button type="button" class="call-btn mic" id="callMicBtn" title="กดเพื่อพูด">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
           <span id="callMicLabel">กดพูด</span>
