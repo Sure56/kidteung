@@ -1,0 +1,1595 @@
+// ================= STATE =================
+let appConfig = null;
+let currentUser = null;
+let personas = [];
+let activePersonaId = null;
+let currentMessages = [];
+let authMode = 'login';
+let isSending = false;
+let pendingAvatarData = '';
+let pendingChatPhotoData = '';
+let pendingVoiceName = '';
+let pendingVoiceData = '';
+let eventSource = null;
+const unreadCounts = new Map(); // personaId -> count
+
+// Voice call state
+let callActive = false;
+let callTimerInterval = null;
+let callSeconds = 0;
+let speechRecognition = null;
+let currentCallAudio = null;
+
+// Local preferences before login
+let localTheme = localStorage.getItem('kt_theme') || 'light';
+let localLargeText = localStorage.getItem('kt_large_text') === '1';
+let soundEnabled = localStorage.getItem('kt_sound') !== '0';
+let soundStyle = localStorage.getItem('kt_sound_style') || 'line';
+
+// Minimal SVG icons
+const ICON_MOON = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+const ICON_SUN = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`;
+const ICON_BELL = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+const ICON_BELL_OFF = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
+
+// ================= DOM =================
+const landingView = document.getElementById('landingView');
+const appView = document.getElementById('appView');
+const sidebar = document.getElementById('sidebar');
+const contactListEl = document.getElementById('contactList');
+const chatFeedEl = document.getElementById('chatFeed');
+const emptyChatState = document.getElementById('emptyChatState');
+const typingIndicator = document.getElementById('typingIndicator');
+const typingAvatar = document.getElementById('typingAvatar');
+const activeAvatar = document.getElementById('activeAvatar');
+const activePersonaName = document.getElementById('activePersonaName');
+const activePersonaSub = document.getElementById('activePersonaSub');
+const messageForm = document.getElementById('messageForm');
+const messageInput = document.getElementById('messageInput');
+const sendMsgBtn = document.getElementById('sendMsgBtn');
+const demoModeBadge = document.getElementById('demoModeBadge');
+const searchBar = document.getElementById('searchBar');
+const searchInput = document.getElementById('searchInput');
+const toastEl = document.getElementById('toast');
+
+// ================= HELPERS =================
+const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+const randBetween = (min, max) => Math.floor(min + Math.random() * (max - min));
+
+/**
+ * Computes realistic human typing time based on Thai/Latin message length.
+ * Humans typically type ~18-24 chars/sec on phone, capped so long replies never feel frozen.
+ */
+function calcHumanTypingMs(text) {
+  const len = String(text || '').trim().length;
+  const base = 1500 + len * 52 + randBetween(-300, 450);
+  return Math.max(1800, Math.min(6200, base));
+}
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => toastEl.classList.add('hidden'), 3200);
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function parseDate(isoStr) {
+  if (!isoStr) return new Date();
+  const d = new Date(isoStr.includes('T') ? isoStr : isoStr.replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
+function formatTime(isoStr) {
+  return parseDate(isoStr).toLocaleTimeString('th-TH', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatDateLabel(isoStr) {
+  const d = parseDate(isoStr);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return 'วันนี้';
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'เมื่อวาน';
+  return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+}
+
+function renderAvatar(el, persona) {
+  if (!el) return;
+  if (persona && persona.avatar_data) {
+    el.innerHTML = `<img src="${persona.avatar_data}" alt="${escapeHtml(persona.name)}" />`;
+  } else {
+    const label = persona?.name ? persona.name.trim().slice(0, 2) : 'ค';
+    el.textContent = label;
+  }
+}
+
+// Authentic LINE / Messenger style synthesized notification sounds (Q50)
+let sharedAudioCtx = null;
+function getAudioCtx() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+  if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+  return sharedAudioCtx;
+}
+
+function playTone(ctx, { freq, endFreq, start, duration, type = 'sine', volume = 0.08 }) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, start);
+  if (endFreq) {
+    osc.frequency.exponentialRampToValueAtTime(endFreq, start + duration);
+  }
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.linearRampToValueAtTime(volume, start + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(start);
+  osc.stop(start + duration + 0.02);
+}
+
+function playChime(type = 'receive', styleOverride = null) {
+  if (!soundEnabled && !styleOverride) return;
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const style = styleOverride || soundStyle;
+
+    if (type === 'send') {
+      // Crisp Messenger/LINE bubble-pop when sending a message
+      playTone(ctx, { freq: 320, endFreq: 680, start: now, duration: 0.055, type: 'sine', volume: 0.07 });
+      playTone(ctx, { freq: 920, endFreq: 520, start: now + 0.01, duration: 0.035, type: 'triangle', volume: 0.03 });
+      return;
+    }
+
+    if (style === 'messenger') {
+      // Messenger-inspired snappy "ba-ding!" pop + bright bell harmonic
+      playTone(ctx, { freq: 587.33, endFreq: 620, start: now, duration: 0.09, type: 'sine', volume: 0.11 });
+      playTone(ctx, { freq: 1174.66, start: now, duration: 0.06, type: 'triangle', volume: 0.035 });
+      playTone(ctx, { freq: 880, start: now + 0.075, duration: 0.24, type: 'sine', volume: 0.12 });
+      playTone(ctx, { freq: 1760, start: now + 0.075, duration: 0.16, type: 'sine', volume: 0.04 });
+    } else {
+      // LINE-inspired cheerful crisp two-note "ตึ๊ง-ดึง!" marimba-bell
+      playTone(ctx, { freq: 987.77, start: now, duration: 0.11, type: 'triangle', volume: 0.1 });
+      playTone(ctx, { freq: 1975.53, start: now, duration: 0.07, type: 'sine', volume: 0.03 });
+      playTone(ctx, { freq: 1318.51, start: now + 0.085, duration: 0.22, type: 'triangle', volume: 0.11 });
+      playTone(ctx, { freq: 2637.02, start: now + 0.085, duration: 0.12, type: 'sine', volume: 0.03 });
+    }
+  } catch {
+    // Ignore browser autoplay restrictions
+  }
+}
+
+function applyAppearance() {
+  const theme = currentUser ? currentUser.theme : localTheme;
+  const large = currentUser ? currentUser.largeText : localLargeText;
+  soundEnabled = currentUser ? currentUser.soundEnabled : soundEnabled;
+
+  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.setAttribute('data-large-text', large ? 'true' : 'false');
+
+  const landingThemeBtn = document.getElementById('landingThemeBtn');
+  if (landingThemeBtn) {
+    landingThemeBtn.innerHTML = `${theme === 'dark' ? ICON_SUN : ICON_MOON}<span>${
+      theme === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'
+    }</span>`;
+  }
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+  if (themeToggleBtn) themeToggleBtn.innerHTML = theme === 'dark' ? ICON_SUN : ICON_MOON;
+
+  const soundToggleBtn = document.getElementById('soundToggleBtn');
+  if (soundToggleBtn) soundToggleBtn.innerHTML = soundEnabled ? ICON_BELL : ICON_BELL_OFF;
+}
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `เกิดข้อผิดพลาด (${res.status})`);
+  return data;
+}
+
+function resizeImageFile(file, maxSize = 360) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('อ่านไฟล์รูปไม่สำเร็จ'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('โหลดไฟล์ไม่สำเร็จ'));
+    reader.readAsDataURL(file);
+  });
+}
+
+// ================= LANDING INTERACTIVE DEMO =================
+function initLandingDemo() {
+  const demoMessages = document.getElementById('demoMessages');
+  let demoBusy = false;
+
+  document.querySelectorAll('.demo-chip').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (demoBusy) return;
+      demoBusy = true;
+      const kind = btn.dataset.demo;
+      const nowTime = formatTime(new Date().toISOString());
+
+      const outGroup = document.createElement('div');
+      outGroup.className = 'msg-group outgoing';
+      if (kind === 'vent') {
+        outGroup.innerHTML = `
+          <div class="msg-stack">
+            <div class="msg-line">
+              <div class="time-col">
+                <span class="read-mark hidden">อ่านแล้ว</span>
+                <span class="time-stamp">${nowTime}</span>
+              </div>
+              <div class="bubble">วันนี้ท้อมากเลยยาย รู้สึกไม่มีใครเข้าใจเลย</div>
+            </div>
+          </div>`;
+        playChime('send');
+      } else {
+        outGroup.innerHTML = `
+          <div class="msg-stack">
+            <div class="msg-line">
+              <span class="time-stamp">${nowTime}</span>
+              <div class="bubble unsent">คุณยกเลิกข้อความแล้ว</div>
+            </div>
+          </div>`;
+      }
+      demoMessages.appendChild(outGroup);
+      demoMessages.scrollTop = demoMessages.scrollHeight;
+
+      // 1. Realistic delay before "อ่านแล้ว"
+      await sleep(randBetween(750, 1150));
+      const readEl = outGroup.querySelector('.read-mark');
+      if (readEl) readEl.classList.remove('hidden');
+
+      // 2. Pause briefly, then show typing indicator
+      await sleep(randBetween(500, 800));
+      const typingGroup = document.createElement('div');
+      typingGroup.className = 'msg-group incoming';
+      typingGroup.innerHTML = `
+        <div class="avatar-circle xs">ยาย</div>
+        <div class="typing-bubble">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+        </div>`;
+      demoMessages.appendChild(typingGroup);
+      demoMessages.scrollTop = demoMessages.scrollHeight;
+
+      const replyText =
+        kind === 'vent'
+          ? 'มานั่งข้างๆ ยายก่อนนะลูก ไม่ต้องฝืนเก่งทุกวันก็ได้ ยายเข้าใจหนูเสมอนะ อยากร้องไห้ก็ร้องออกมาได้เลย ยายอยู่ตรงนี้'
+          : 'อ้าว ลบอะไรอ่ะลูก พิมพ์อะไรไว้บอกยายได้นะ ไม่ต้องเกรงใจยายหรอก';
+
+      // 3. Natural human typing duration
+      await sleep(Math.min(3400, calcHumanTypingMs(replyText)));
+      typingGroup.remove();
+
+      const inGroup = document.createElement('div');
+      inGroup.className = 'msg-group incoming';
+      inGroup.innerHTML = `
+        <div class="avatar-circle xs">ยาย</div>
+        <div class="msg-stack">
+          <div class="msg-line">
+            <div class="bubble">${escapeHtml(replyText)}</div>
+            <span class="time-stamp">${formatTime(new Date().toISOString())}</span>
+          </div>
+        </div>`;
+      demoMessages.appendChild(inGroup);
+      demoMessages.scrollTop = demoMessages.scrollHeight;
+      playChime('receive');
+      demoBusy = false;
+    });
+  });
+
+  document.getElementById('tryDemoScrollBtn').addEventListener('click', () => {
+    document.getElementById('demoSection').scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+// ================= MODALS =================
+function openModal(id) {
+  document.getElementById(id).classList.remove('hidden');
+}
+function closeModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+document.querySelectorAll('.close-modal').forEach((btn) => {
+  btn.addEventListener('click', () => closeModal(btn.dataset.close));
+});
+
+function openAuthModal(mode = 'login') {
+  authMode = mode;
+  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+  document.getElementById('authTitle').textContent = mode === 'login' ? 'เข้าสู่ระบบ' : 'สมัครสมาชิกฟรี';
+  document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'เข้าสู่ระบบ' : 'สร้างบัญชีฟรี';
+  document.getElementById('nicknameFieldWrap').classList.toggle('hidden', mode === 'login');
+  document.getElementById('authError').classList.add('hidden');
+  openModal('authModal');
+  document.getElementById('authUsername').focus();
+}
+
+function openDonateModal() {
+  if (appConfig?.donate) {
+    document.getElementById('donateName').textContent = appConfig.donate.name;
+    document.getElementById('donateNote').textContent = appConfig.donate.note;
+    if (appConfig.donate.promptpay) {
+      document.getElementById('donatePromptPay').textContent = appConfig.donate.promptpay;
+      document.getElementById('donatePromptPayWrap').classList.remove('hidden');
+    } else {
+      document.getElementById('donatePromptPayWrap').classList.add('hidden');
+    }
+    if (appConfig.donate.link) {
+      document.getElementById('donateLink').href = appConfig.donate.link;
+      document.getElementById('donateLinkWrap').classList.remove('hidden');
+    } else {
+      document.getElementById('donateLinkWrap').classList.add('hidden');
+    }
+  }
+  openModal('donateModal');
+}
+
+// ================= RENDERING APP =================
+function updateDemoBadge() {
+  const hasKey = Boolean(appConfig?.hasServerApiKey || currentUser?.hasPersonalApiKey);
+  demoModeBadge.classList.toggle('hidden', hasKey);
+}
+
+function getActivePersona() {
+  return personas.find((p) => p.id === activePersonaId) || null;
+}
+
+function setHeaderStatus(isTyping = false) {
+  const p = getActivePersona();
+  if (!p) {
+    activePersonaSub.innerHTML = `<span class="status-dot"></span> พร้อมรับฟังเสมอ`;
+    return;
+  }
+  if (isTyping) {
+    activePersonaSub.innerHTML = `<span class="status-dot"></span> กำลังพิมพ์...`;
+  } else {
+    activePersonaSub.innerHTML = `<span class="status-dot"></span> ${escapeHtml(p.relationship)} • ใช้งานอยู่`;
+  }
+}
+
+function renderContacts() {
+  contactListEl.innerHTML = '';
+  if (!personas.length) {
+    contactListEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">ยังไม่มีรายชื่อ กด “เพิ่มคนใหม่” ด้านบนได้เลยครับ</div>`;
+    return;
+  }
+
+  for (const p of personas) {
+    const el = document.createElement('div');
+    el.className = `contact-item${p.id === activePersonaId ? ' active' : ''}`;
+    const avatarHtml = p.avatar_data
+      ? `<img src="${p.avatar_data}" alt="${escapeHtml(p.name)}" />`
+      : escapeHtml(p.name.trim().slice(0, 2));
+
+    const unread = unreadCounts.get(p.id) || 0;
+    el.innerHTML = `
+      <div class="avatar-circle">${avatarHtml}</div>
+      <div class="contact-meta">
+        <div class="contact-name-row">
+          <span class="contact-name">${escapeHtml(p.name)}</span>
+          <span class="contact-rel">${escapeHtml(p.relationship)}</span>
+        </div>
+        <div class="contact-preview-row">
+          <div class="contact-preview">${escapeHtml(p.lastMessagePreview || 'เริ่มคุยกันได้เลย')}</div>
+          ${unread > 0 ? `<span class="unread-badge">${unread}</span>` : ''}
+        </div>
+      </div>
+    `;
+    el.addEventListener('click', () => selectPersona(p.id));
+    contactListEl.appendChild(el);
+  }
+}
+
+function renderChatHeader() {
+  const p = getActivePersona();
+  if (!p) {
+    activePersonaName.textContent = 'เลือกห้องแชท';
+    renderAvatar(activeAvatar, null);
+    setHeaderStatus(false);
+    return;
+  }
+  activePersonaName.textContent = p.name;
+  renderAvatar(activeAvatar, p);
+  renderAvatar(typingAvatar, p);
+  setHeaderStatus(false);
+}
+
+function renderMessages() {
+  const p = getActivePersona();
+  chatFeedEl.innerHTML = '';
+
+  if (!p || !currentMessages.length) {
+    chatFeedEl.appendChild(emptyChatState);
+    emptyChatState.classList.remove('hidden');
+    return;
+  }
+
+  let lastDateLabel = '';
+
+  for (const m of currentMessages) {
+    const dateLabel = formatDateLabel(m.createdAt);
+    if (dateLabel !== lastDateLabel) {
+      const pill = document.createElement('div');
+      pill.className = 'date-pill';
+      pill.textContent = dateLabel;
+      chatFeedEl.appendChild(pill);
+      lastDateLabel = dateLabel;
+    }
+
+    const isUser = m.role === 'user';
+    const group = document.createElement('div');
+    group.className = `msg-group ${isUser ? 'outgoing' : 'incoming'}`;
+    group.dataset.msgId = String(m.id);
+
+    if (!isUser) {
+      const av = document.createElement('div');
+      av.className = 'avatar-circle xs';
+      renderAvatar(av, p);
+      group.appendChild(av);
+    }
+
+    const stack = document.createElement('div');
+    stack.className = 'msg-stack';
+
+    const line = document.createElement('div');
+    line.className = 'msg-line';
+
+    const bubble = document.createElement('div');
+    bubble.className = `bubble${m.isUnsent ? ' unsent' : ''}`;
+    if (m.isUnsent) {
+      bubble.textContent = isUser
+        ? 'คุณยกเลิกข้อความแล้ว'
+        : `${p.name} ยกเลิกข้อความแล้ว`;
+    } else {
+      if (m.imageData) {
+        const img = document.createElement('img');
+        img.src = m.imageData;
+        img.alt = 'รูปภาพในแชท';
+        img.className = 'bubble-photo';
+        img.addEventListener('click', () => window.open(m.imageData, '_blank'));
+        bubble.appendChild(img);
+      }
+      if (m.content) {
+        const txt = document.createElement('div');
+        txt.textContent = m.content;
+        bubble.appendChild(txt);
+      }
+    }
+
+    if (isUser) {
+      const timeCol = document.createElement('div');
+      timeCol.className = 'time-col';
+      if (!m.isUnsent) {
+        const readMark = document.createElement('span');
+        readMark.className = `read-mark${m._unread ? ' hidden' : ''}`;
+        readMark.textContent = 'อ่านแล้ว';
+        timeCol.appendChild(readMark);
+      }
+      const ts = document.createElement('span');
+      ts.className = 'time-stamp';
+      ts.textContent = formatTime(m.createdAt);
+      timeCol.appendChild(ts);
+
+      line.appendChild(timeCol);
+      line.appendChild(bubble);
+    } else {
+      const ts = document.createElement('span');
+      ts.className = 'time-stamp';
+      ts.textContent = formatTime(m.createdAt);
+      line.appendChild(bubble);
+      line.appendChild(ts);
+    }
+
+    stack.appendChild(line);
+
+    // Authentic LINE/Messenger action: Unsend on user messages, subtle Report on AI messages (Q46, Q78)
+    if (isUser && !m.isUnsent && m.id > 0) {
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions';
+      const unsendBtn = document.createElement('button');
+      unsendBtn.type = 'button';
+      unsendBtn.className = 'unsend-btn';
+      unsendBtn.textContent = 'ยกเลิกข้อความ';
+      unsendBtn.addEventListener('click', () => handleUnsendMessage(m.id));
+      actions.appendChild(unsendBtn);
+      stack.appendChild(actions);
+    } else if (!isUser && !m.isUnsent && m.id > 0) {
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions';
+      const reportBtn = document.createElement('button');
+      reportBtn.type = 'button';
+      reportBtn.className = 'unsend-btn';
+      reportBtn.textContent = 'รายงาน';
+      reportBtn.addEventListener('click', () => handleReportMessage(m.id));
+      actions.appendChild(reportBtn);
+      stack.appendChild(actions);
+    }
+
+    group.appendChild(stack);
+    chatFeedEl.appendChild(group);
+  }
+
+  chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+}
+
+async function loadPersonas(keepSelection = true) {
+  const data = await api('/api/personas');
+  personas = data.personas || [];
+  if (!keepSelection || !personas.some((p) => p.id === activePersonaId)) {
+    activePersonaId = personas[0]?.id || null;
+  }
+  renderContacts();
+  renderChatHeader();
+  if (activePersonaId) {
+    await loadMessages(activePersonaId);
+  } else {
+    currentMessages = [];
+    renderMessages();
+  }
+}
+
+async function selectPersona(personaId) {
+  activePersonaId = personaId;
+  unreadCounts.delete(personaId);
+  searchBar.classList.add('hidden');
+  searchInput.value = '';
+  renderContacts();
+  renderChatHeader();
+  sidebar.classList.add('mobile-hidden');
+  await loadMessages(personaId);
+  messageInput.focus();
+}
+
+async function loadMessages(personaId, query = '') {
+  const qs = query ? `?q=${encodeURIComponent(query)}` : '';
+  const data = await api(`/api/personas/${personaId}/messages${qs}`);
+  currentMessages = data.messages || [];
+  renderMessages();
+}
+
+// ================= CHAT ACTIONS WITH REALISTIC HUMAN TIMING =================
+async function handleSendMessage(e) {
+  e.preventDefault();
+  const text = messageInput.value.trim();
+  const attachedImage = pendingChatPhotoData;
+  if ((!text && !attachedImage) || !activePersonaId || isSending) return;
+
+  const targetPersonaId = activePersonaId;
+  isSending = true;
+  sendMsgBtn.disabled = true;
+  messageInput.value = '';
+  messageInput.style.height = 'auto';
+  pendingChatPhotoData = '';
+  document.getElementById('composerImagePreview')?.classList.add('hidden');
+  const photoInput = document.getElementById('chatPhotoInput');
+  if (photoInput) photoInput.value = '';
+
+  // 1. Show outgoing message immediately (initially UNREAD, like real LINE)
+  const tempMsg = {
+    id: -Date.now(),
+    personaId: targetPersonaId,
+    role: 'user',
+    content: text,
+    imageData: attachedImage,
+    isUnsent: false,
+    _unread: true,
+    createdAt: new Date().toISOString(),
+  };
+  currentMessages.push(tempMsg);
+  renderMessages();
+  playChime('send');
+
+  // Fire API call immediately in parallel while simulating natural human read + typing cadence
+  const apiPromise = api(`/api/personas/${targetPersonaId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ content: text, imageData: attachedImage }),
+  }).then(
+    (data) => ({ ok: true, data }),
+    (err) => ({ ok: false, err })
+  );
+
+  try {
+    // 2. Natural delay before person opens/reads the message (0.75s - 1.35s)
+    await sleep(randBetween(750, 1350));
+    tempMsg._unread = false;
+    const tempEl = chatFeedEl.querySelector(`[data-msg-id="${tempMsg.id}"] .read-mark`);
+    if (tempEl) tempEl.classList.remove('hidden');
+
+    // 3. Natural thinking pause before starting to type (0.5s - 0.95s)
+    await sleep(randBetween(500, 950));
+    const typingStartedAt = Date.now();
+    if (activePersonaId === targetPersonaId) {
+      typingIndicator.classList.remove('hidden');
+      setHeaderStatus(true);
+      chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+    }
+
+    // 4. Wait for API reply, then ensure human-like typing duration based on reply length
+    const result = await apiPromise;
+    if (!result.ok) throw result.err;
+
+    const replyText = result.data.assistantMessage?.content || '';
+    const desiredTypingMs = calcHumanTypingMs(replyText);
+    const alreadyTypedMs = Date.now() - typingStartedAt;
+    if (alreadyTypedMs < desiredTypingMs) {
+      await sleep(desiredTypingMs - alreadyTypedMs);
+    }
+
+    // 5. Reveal complete reply all at once (Q57)
+    if (activePersonaId === targetPersonaId) {
+      currentMessages = currentMessages.filter((m) => m.id !== tempMsg.id);
+      currentMessages.push(result.data.userMessage, result.data.assistantMessage);
+      renderMessages();
+      playChime('receive');
+    }
+
+    const p = personas.find((item) => item.id === targetPersonaId);
+    if (p) {
+      p.lastMessagePreview = replyText.slice(0, 50);
+      renderContacts();
+    }
+  } catch (err) {
+    showToast(err.message);
+    if (activePersonaId === targetPersonaId) {
+      await loadMessages(targetPersonaId);
+    }
+  } finally {
+    typingIndicator.classList.add('hidden');
+    setHeaderStatus(false);
+    isSending = false;
+    sendMsgBtn.disabled = false;
+    messageInput.focus();
+  }
+}
+
+async function handleUnsendMessage(msgId) {
+  if (!activePersonaId || isSending) return;
+  const targetPersonaId = activePersonaId;
+  isSending = true;
+
+  // Mark unsent locally immediately
+  const target = currentMessages.find((m) => m.id === msgId);
+  if (target) {
+    target.isUnsent = true;
+    target.content = '';
+    renderMessages();
+  }
+
+  const apiPromise = api(`/api/personas/${targetPersonaId}/messages/${msgId}/unsend`, {
+    method: 'POST',
+  }).then(
+    (data) => ({ ok: true, data }),
+    (err) => ({ ok: false, err })
+  );
+
+  try {
+    // Brief human pause noticing the unsent message (0.9s - 1.4s)
+    await sleep(randBetween(900, 1400));
+    const typingStartedAt = Date.now();
+    if (activePersonaId === targetPersonaId) {
+      typingIndicator.classList.remove('hidden');
+      setHeaderStatus(true);
+      chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+    }
+
+    const result = await apiPromise;
+    if (!result.ok) throw result.err;
+
+    if (result.data.reactionMessage) {
+      const desiredTypingMs = calcHumanTypingMs(result.data.reactionMessage.content);
+      const alreadyTypedMs = Date.now() - typingStartedAt;
+      if (alreadyTypedMs < desiredTypingMs) {
+        await sleep(desiredTypingMs - alreadyTypedMs);
+      }
+
+      if (activePersonaId === targetPersonaId) {
+        currentMessages.push(result.data.reactionMessage);
+        renderMessages();
+        playChime('receive');
+      }
+      const p = personas.find((item) => item.id === targetPersonaId);
+      if (p) {
+        p.lastMessagePreview = result.data.reactionMessage.content.slice(0, 50);
+        renderContacts();
+      }
+    }
+  } catch (err) {
+    showToast(err.message);
+    if (activePersonaId === targetPersonaId) {
+      await loadMessages(targetPersonaId);
+    }
+  } finally {
+    typingIndicator.classList.add('hidden');
+    setHeaderStatus(false);
+    isSending = false;
+  }
+}
+
+// ================= PERSONA BUILDER =================
+function openPersonaModal(persona = null) {
+  const isEdit = Boolean(persona);
+  document.getElementById('personaModalTitle').textContent = isEdit
+    ? `แก้ไขข้อมูลของ ${persona.name}`
+    : 'สร้างคนที่คุณคิดถึง';
+  document.getElementById('personaIdInput').value = isEdit ? persona.id : '';
+  document.getElementById('personaName').value = persona?.name || '';
+  document.getElementById('personaRelationship').value = persona?.relationship || '';
+  document.getElementById('personaSelfPronoun').value = persona?.self_pronoun || '';
+  document.getElementById('personaUserPronoun').value =
+    persona?.user_pronoun || currentUser?.nickname || '';
+  document.getElementById('personaEnding').value = persona?.ending_particle || '';
+  document.getElementById('personaTone').value = persona?.tone || 'อบอุ่น อ่อนโยน เป็นกันเอง';
+  document.getElementById('personaEmoji').value = persona?.emoji_level || 'พอดีๆ';
+  document.getElementById('personaLength').value =
+    persona?.reply_length || 'สั้นกระชับเหมือนแชทจริง';
+  document.getElementById('personaNotes').value = persona?.personality_notes || '';
+  document.getElementById('personaMemories').value = persona?.memories || '';
+  document.getElementById('personaProactive').checked =
+    persona ? Boolean(persona.proactive_enabled) : true;
+  document.getElementById('personaProactiveFreq').value =
+    persona?.proactive_frequency || 'natural';
+  document.getElementById('proactiveFreqWrap').classList.toggle(
+    'hidden',
+    !document.getElementById('personaProactive').checked
+  );
+  document.getElementById('personaProactivePhoto').checked = Boolean(
+    persona?.proactive_photo_enabled
+  );
+
+  document.getElementById('personaVoicePreset').value = persona?.voice_preset || 'Kore';
+  document.getElementById('personaVoiceConsent').checked = Boolean(persona?.voice_consent);
+  pendingVoiceName = persona?.voice_sample_name || '';
+  pendingVoiceData = persona?.voice_sample_data || '';
+  document.getElementById('voiceSampleLabel').textContent = pendingVoiceName
+    ? `อัปโหลดแล้ว: ${pendingVoiceName}`
+    : 'ยังไม่ได้อัปโหลดไฟล์เสียง';
+
+  pendingAvatarData = persona?.avatar_data || '';
+  renderAvatar(document.getElementById('personaAvatarPreview'), {
+    name: persona?.name || 'ค',
+    avatar_data: pendingAvatarData,
+  });
+
+  const analysisText = persona?.avatar_analysis || '';
+  document.getElementById('personaAvatarAnalysis').value = analysisText;
+  document.getElementById('photoAnalysisBox').classList.toggle('hidden', !analysisText);
+
+  document.getElementById('deletePersonaBtn').classList.toggle('hidden', !isEdit);
+  openModal('personaModal');
+}
+
+// ================= PROFILE & PREFERENCES =================
+async function toggleTheme() {
+  const next = (currentUser ? currentUser.theme : localTheme) === 'dark' ? 'light' : 'dark';
+  localTheme = next;
+  localStorage.setItem('kt_theme', next);
+  if (currentUser) {
+    currentUser.theme = next;
+    applyAppearance();
+    await api('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ theme: next }),
+    }).catch(() => {});
+  } else {
+    applyAppearance();
+  }
+}
+
+async function toggleLargeText() {
+  const next = !(currentUser ? currentUser.largeText : localLargeText);
+  localLargeText = next;
+  localStorage.setItem('kt_large_text', next ? '1' : '0');
+  if (currentUser) {
+    currentUser.largeText = next;
+    applyAppearance();
+    await api('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ largeText: next }),
+    }).catch(() => {});
+  } else {
+    applyAppearance();
+  }
+  showToast(next ? 'เปิดโหมดตัวอักษรใหญ่แล้วครับ' : 'กลับสู่ขนาดตัวอักษรปกติ');
+}
+
+async function toggleSound() {
+  const next = !soundEnabled;
+  soundEnabled = next;
+  localStorage.setItem('kt_sound', next ? '1' : '0');
+  if (currentUser) {
+    currentUser.soundEnabled = next;
+    applyAppearance();
+    await api('/api/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify({ soundEnabled: next }),
+    }).catch(() => {});
+  } else {
+    applyAppearance();
+  }
+  showToast(next ? 'เปิดเสียงแจ้งเตือนแล้ว' : 'ปิดเสียงแจ้งเตือนแล้ว');
+}
+
+function openProfileModal() {
+  if (!currentUser) return;
+  document.getElementById('profNickname').value = currentUser.nickname || '';
+  document.getElementById('profBirthday').value = currentUser.birthday || '';
+  document.getElementById('profInterests').value = currentUser.interests || '';
+  document.getElementById('profBio').value = currentUser.bio || '';
+  document.getElementById('profApiKey').value = '';
+  const soundSelect = document.getElementById('profSoundStyle');
+  if (soundSelect) soundSelect.value = soundStyle;
+
+  const engineSel = document.getElementById('profAiEngine');
+  if (engineSel) engineSel.value = currentUser.aiEngine || 'gemini';
+  document.getElementById('profOllamaUrl').value = currentUser.ollamaUrl || 'http://localhost:11434';
+  document.getElementById('profOllamaModel').value = currentUser.ollamaModel || 'llama3.2';
+  document.getElementById('ollamaConfigWrap').classList.toggle('hidden', (currentUser.aiEngine || 'gemini') !== 'ollama');
+
+  const notifBtn = document.getElementById('enableNotifBtn');
+  const notifStatus = document.getElementById('notifStatusText');
+  if ('Notification' in window) {
+    if (Notification.permission === 'granted') {
+      notifStatus.textContent = 'เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้ว';
+      notifBtn.textContent = 'เปิดอยู่แล้ว';
+    } else if (Notification.permission === 'denied') {
+      notifStatus.textContent = 'เบราว์เซอร์บล็อกแจ้งเตือนอยู่ (เปิดได้ที่ไอคอนรูปกุญแจข้าง URL)';
+      notifBtn.textContent = 'ถูกบล็อก';
+    } else {
+      notifStatus.textContent = 'แจ้งเตือนเด้งบนหน้าจอเมื่อ AI ทักมา';
+      notifBtn.textContent = 'เปิดแจ้งเตือนหน้าจอ';
+    }
+  } else {
+    notifStatus.textContent = 'เบราว์เซอร์นี้ไม่รองรับแจ้งเตือนหน้าจอ';
+    notifBtn.classList.add('hidden');
+  }
+
+  document.getElementById('ageGateWrap').classList.toggle('hidden', Boolean(currentUser.ageVerified18));
+  document.getElementById('allow18Wrap').classList.toggle('hidden', !currentUser.ageVerified18);
+  document.getElementById('profAllow18').checked = Boolean(currentUser.allow18Plus);
+
+  document.getElementById('apiKeyStatusText').textContent = currentUser.hasPersonalApiKey
+    ? 'บันทึก API Key ส่วนตัวแบบเข้ารหัสไว้แล้ว (พิมพ์ใหม่เพื่อเปลี่ยน)'
+    : appConfig?.hasServerApiKey
+      ? 'ระบบมี Gemini API Key พร้อมใช้งานแล้ว (ไม่ต้องใส่เพิ่มก็ได้)'
+      : 'ยังไม่มี API Key — ใส่ Google Gemini API Key เพื่อเปิดการคุย AI เต็มรูปแบบ';
+  openModal('profileModal');
+}
+
+// ================= DESKTOP NOTIFICATIONS, REPORT & VOICE CALL =================
+function showDesktopNotification(title, body, icon) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible' && document.hasFocus()) return;
+  try {
+    const n = new Notification(title, {
+      body: String(body || '').slice(0, 120),
+      icon: icon || '/icon.svg',
+    });
+    n.onclick = () => {
+      window.focus();
+      n.close();
+    };
+  } catch {}
+}
+
+async function handleReportMessage(msgId) {
+  const reason = prompt('กรุณาระบุสาเหตุที่ต้องการรายงานข้อความนี้ (เช่น คำพูดไม่เหมาะสม):');
+  if (!reason || !reason.trim()) return;
+  try {
+    await api('/api/reports', {
+      method: 'POST',
+      body: JSON.stringify({ personaId: activePersonaId, messageId: msgId, reason: reason.trim() }),
+    });
+    showToast('ส่งรายงานเรียบร้อย ขอบคุณที่ช่วยดูแลพื้นที่ปลอดภัยครับ');
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function updateCallTimer() {
+  callSeconds += 1;
+  const mm = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+  const ss = String(callSeconds % 60).padStart(2, '0');
+  document.getElementById('callTimer').textContent = `${mm}:${ss}`;
+}
+
+async function speakCallReply(personaId, text) {
+  const ring = document.getElementById('callAvatarRing');
+  const statusEl = document.getElementById('callStatusText');
+  ring.classList.add('active');
+  statusEl.textContent = 'กำลังพูด...';
+
+  try {
+    const res = await api(`/api/personas/${personaId}/tts`, {
+      method: 'POST',
+      body: JSON.stringify({ text }),
+    });
+    if (res.audioDataUrl && callActive) {
+      await new Promise((resolve) => {
+        currentCallAudio = new Audio(res.audioDataUrl);
+        currentCallAudio.onended = resolve;
+        currentCallAudio.onerror = resolve;
+        currentCallAudio.play().catch(resolve);
+      });
+      currentCallAudio = null;
+      ring.classList.remove('active');
+      if (callActive) statusEl.textContent = 'กดปุ่มไมค์เพื่อพูดต่อได้เลยครับ';
+      return;
+    }
+  } catch {}
+
+  // Browser Web Speech Synthesis fallback (works offline!)
+  if ('speechSynthesis' in window && callActive) {
+    await new Promise((resolve) => {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'th-TH';
+      u.rate = 0.96;
+      u.onend = resolve;
+      u.onerror = resolve;
+      window.speechSynthesis.speak(u);
+    });
+  }
+  ring.classList.remove('active');
+  if (callActive) statusEl.textContent = 'กดปุ่มไมค์เพื่อพูดต่อได้เลยครับ';
+}
+
+function startVoiceCall() {
+  const p = getActivePersona();
+  if (!p) return showToast('กรุณาเลือกห้องแชทก่อนโทรครับ');
+
+  callActive = true;
+  callSeconds = 0;
+  document.getElementById('callTimer').textContent = '00:00';
+  document.getElementById('callPersonaName').textContent = p.name;
+  renderAvatar(document.getElementById('callAvatar'), p);
+  document.getElementById('callStatusText').textContent = p.voice_sample_name
+    ? `พร้อมคุยด้วยเสียง (${p.voice_sample_name}) • กดปุ่มไมค์เพื่อพูด`
+    : 'กดปุ่มไมค์เพื่อเริ่มพูดคุย (อัปโหลดเสียงต้นฉบับได้ที่หน้าแก้ไขนิสัย)';
+  document.getElementById('callTranscript').textContent = '';
+
+  openModal('voiceCallModal');
+  playChime('receive');
+  clearInterval(callTimerInterval);
+  callTimerInterval = setInterval(updateCallTimer, 1000);
+}
+
+function hangupVoiceCall() {
+  callActive = false;
+  clearInterval(callTimerInterval);
+  if (speechRecognition) {
+    try { speechRecognition.stop(); } catch {}
+    speechRecognition = null;
+  }
+  if (currentCallAudio) {
+    currentCallAudio.pause();
+    currentCallAudio = null;
+  }
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  document.getElementById('callMicBtn').classList.remove('listening');
+  document.getElementById('callMicLabel').textContent = 'กดพูด';
+  document.getElementById('callAvatarRing').classList.remove('active');
+  closeModal('voiceCallModal');
+}
+
+async function handleVoiceTurn(spokenText) {
+  const p = getActivePersona();
+  if (!p || !spokenText || !callActive) return;
+
+  const transcriptEl = document.getElementById('callTranscript');
+  const statusEl = document.getElementById('callStatusText');
+  transcriptEl.textContent = `คุณ: "${spokenText}"`;
+  statusEl.textContent = `${p.name} กำลังฟังและคิดคำตอบ...`;
+
+  try {
+    const data = await api(`/api/personas/${p.id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ content: spokenText }),
+    });
+    if (activePersonaId === p.id) {
+      if (!currentMessages.some((m) => m.id === data.userMessage.id)) {
+        currentMessages.push(data.userMessage);
+      }
+      if (!currentMessages.some((m) => m.id === data.assistantMessage.id)) {
+        currentMessages.push(data.assistantMessage);
+      }
+      renderMessages();
+    }
+    const reply = data.assistantMessage.content;
+    transcriptEl.textContent = `${p.name}: "${reply}"`;
+    await speakCallReply(p.id, reply);
+  } catch (err) {
+    statusEl.textContent = `เกิดข้อผิดพลาด: ${err.message}`;
+  }
+}
+
+function toggleCallMic() {
+  const micBtn = document.getElementById('callMicBtn');
+  const micLabel = document.getElementById('callMicLabel');
+  const statusEl = document.getElementById('callStatusText');
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    const manual = prompt('เบราว์เซอร์นี้ไม่รองรับไมค์อัตโนมัติ พิมพ์ข้อความเพื่อให้พูดตอบแทนได้เลยครับ:');
+    if (manual && manual.trim()) handleVoiceTurn(manual.trim());
+    return;
+  }
+
+  if (speechRecognition) {
+    try { speechRecognition.stop(); } catch {}
+    speechRecognition = null;
+    micBtn.classList.remove('listening');
+    micLabel.textContent = 'กดพูด';
+    return;
+  }
+
+  speechRecognition = new SR();
+  speechRecognition.lang = 'th-TH';
+  speechRecognition.interimResults = false;
+  speechRecognition.maxAlternatives = 1;
+
+  micBtn.classList.add('listening');
+  micLabel.textContent = 'กำลังฟัง...';
+  statusEl.textContent = 'กำลังฟังเสียงของคุณ พูดได้เลยครับ...';
+
+  speechRecognition.onresult = (ev) => {
+    const transcript = ev.results?.[0]?.[0]?.transcript || '';
+    micBtn.classList.remove('listening');
+    micLabel.textContent = 'กดพูด';
+    speechRecognition = null;
+    if (transcript.trim()) handleVoiceTurn(transcript.trim());
+  };
+  speechRecognition.onerror = () => {
+    micBtn.classList.remove('listening');
+    micLabel.textContent = 'กดพูด';
+    statusEl.textContent = 'ไม่ได้ยินเสียง ลองกดไมค์พูดใหม่อีกครั้งนะครับ';
+    speechRecognition = null;
+  };
+  speechRecognition.onend = () => {
+    micBtn.classList.remove('listening');
+    micLabel.textContent = 'กดพูด';
+    speechRecognition = null;
+  };
+  speechRecognition.start();
+}
+
+// ================= REAL-TIME PROACTIVE SSE STREAM =================
+function disconnectEventStream() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+}
+
+function connectEventStream() {
+  disconnectEventStream();
+  eventSource = new EventSource('/api/events');
+
+  eventSource.addEventListener('proactive_typing', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.personaId === activePersonaId && !isSending) {
+        typingIndicator.classList.remove('hidden');
+        setHeaderStatus(true);
+        chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+      }
+    } catch {}
+  });
+
+  eventSource.addEventListener('proactive_typing_stop', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.personaId === activePersonaId && !isSending) {
+        typingIndicator.classList.add('hidden');
+        setHeaderStatus(false);
+      }
+    } catch {}
+  });
+
+  eventSource.addEventListener('proactive_message', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      const { personaId, personaName, message } = data;
+      if (!message) return;
+
+      const p = personas.find((item) => item.id === personaId);
+      if (p) {
+        p.lastMessagePreview = (message.content || '').slice(0, 50);
+      }
+
+      if (personaId === activePersonaId) {
+        typingIndicator.classList.add('hidden');
+        setHeaderStatus(false);
+        if (!currentMessages.some((m) => m.id === message.id)) {
+          currentMessages.push(message);
+          renderMessages();
+        }
+        playChime('receive');
+        renderContacts();
+        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data);
+      } else {
+        unreadCounts.set(personaId, (unreadCounts.get(personaId) || 0) + 1);
+        renderContacts();
+        playChime('receive');
+        showToast(`${personaName || 'คนที่คิดถึง'} ส่งข้อความถึงคุณ`);
+        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data);
+      }
+    } catch {}
+  });
+
+  // Real-time multi-tab sync (Q70)
+  eventSource.addEventListener('message_sync', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.personaId === activePersonaId && !isSending) {
+        let added = false;
+        for (const msg of data.messages || []) {
+          if (!currentMessages.some((m) => m.id === msg.id)) {
+            currentMessages.push(msg);
+            added = true;
+          }
+        }
+        if (added) renderMessages();
+      }
+    } catch {}
+  });
+
+  eventSource.addEventListener('unsend_sync', (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      if (data.personaId === activePersonaId && !isSending) {
+        const target = currentMessages.find((m) => m.id === data.unsentId);
+        if (target) {
+          target.isUnsent = true;
+          target.content = '';
+          target.imageData = '';
+        }
+        if (data.reactionMessage && !currentMessages.some((m) => m.id === data.reactionMessage.id)) {
+          currentMessages.push(data.reactionMessage);
+        }
+        renderMessages();
+      }
+    } catch {}
+  });
+}
+
+// ================= VIEW SWITCH =================
+async function enterApp(user) {
+  currentUser = user;
+  landingView.classList.add('hidden');
+  appView.classList.remove('hidden');
+  applyAppearance();
+  updateDemoBadge();
+  await loadPersonas(false);
+  connectEventStream();
+}
+
+function enterLanding() {
+  disconnectEventStream();
+  unreadCounts.clear();
+  currentUser = null;
+  appView.classList.add('hidden');
+  landingView.classList.remove('hidden');
+  applyAppearance();
+}
+
+// ================= EVENT BINDINGS =================
+function bindEvents() {
+  document.getElementById('openLoginBtn').addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('openRegisterBtn').addEventListener('click', () => openAuthModal('register'));
+  document.getElementById('landingDonateBtn').addEventListener('click', openDonateModal);
+  document.getElementById('appDonateBtn').addEventListener('click', openDonateModal);
+  document.getElementById('landingThemeBtn').addEventListener('click', toggleTheme);
+  document.getElementById('landingLargeBtn').addEventListener('click', toggleLargeText);
+  document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+  document.getElementById('largeTextToggleBtn').addEventListener('click', toggleLargeText);
+  document.getElementById('soundToggleBtn').addEventListener('click', toggleSound);
+
+  document.getElementById('tabLogin').addEventListener('click', () => openAuthModal('login'));
+  document.getElementById('tabRegister').addEventListener('click', () => openAuthModal('register'));
+
+  document.getElementById('authForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('authError');
+    errEl.classList.add('hidden');
+    const username = document.getElementById('authUsername').value.trim();
+    const password = document.getElementById('authPassword').value;
+    const nickname = document.getElementById('authNickname').value.trim();
+
+    try {
+      const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const data = await api(endpoint, {
+        method: 'POST',
+        body: JSON.stringify({ username, password, nickname }),
+      });
+      closeModal('authModal');
+      document.getElementById('authForm').reset();
+      await enterApp(data.user);
+      showToast(authMode === 'login' ? 'ยินดีต้อนรับกลับมาครับ' : 'สร้างบัญชีเรียบร้อย ยินดีต้อนรับครับ');
+    } catch (err) {
+      errEl.textContent = err.message;
+      errEl.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    enterLanding();
+    showToast('ออกจากระบบแล้วครับ');
+  });
+
+  messageForm.addEventListener('submit', handleSendMessage);
+  messageInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage(e);
+    }
+  });
+  messageInput.addEventListener('input', () => {
+    messageInput.style.height = 'auto';
+    messageInput.style.height = Math.min(messageInput.scrollHeight, 140) + 'px';
+  });
+
+  document.getElementById('backToContactsBtn').addEventListener('click', () => {
+    sidebar.classList.remove('mobile-hidden');
+  });
+
+  document.getElementById('toggleSearchBtn').addEventListener('click', () => {
+    searchBar.classList.toggle('hidden');
+    if (!searchBar.classList.contains('hidden')) searchInput.focus();
+  });
+  document.getElementById('clearSearchBtn').addEventListener('click', async () => {
+    searchBar.classList.add('hidden');
+    searchInput.value = '';
+    if (activePersonaId) await loadMessages(activePersonaId);
+  });
+  let searchTimer;
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      if (activePersonaId) loadMessages(activePersonaId, searchInput.value.trim());
+    }, 250);
+  });
+
+  document.getElementById('clearChatBtn').addEventListener('click', async () => {
+    const p = getActivePersona();
+    if (!p) return;
+    if (!confirm(`ต้องการล้างข้อความทั้งหมดในห้องแชทของ "${p.name}" ใช่ไหมครับ?`)) return;
+    await api(`/api/personas/${p.id}/messages`, { method: 'DELETE' });
+    currentMessages = [];
+    renderMessages();
+    p.lastMessagePreview = 'เริ่มคุยกันได้เลย';
+    renderContacts();
+    showToast('ล้างข้อความในห้องนี้แล้ว');
+  });
+
+  document.getElementById('addPersonaBtn').addEventListener('click', () => openPersonaModal(null));
+  document.getElementById('personaProactive').addEventListener('change', (e) => {
+    document.getElementById('proactiveFreqWrap').classList.toggle('hidden', !e.target.checked);
+  });
+  document.getElementById('editPersonaBtn').addEventListener('click', () => {
+    const p = getActivePersona();
+    if (p) openPersonaModal(p);
+  });
+
+  document.getElementById('personaAvatarFile').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingAvatarData = await resizeImageFile(file, 360);
+      renderAvatar(document.getElementById('personaAvatarPreview'), {
+        name: document.getElementById('personaName').value || 'ค',
+        avatar_data: pendingAvatarData,
+      });
+      showToast('อัปโหลดรูปเรียบร้อย กด “วิเคราะห์บรรยากาศจากรูป” ได้เลยครับ');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('analyzePhotoBtn').addEventListener('click', async () => {
+    if (!pendingAvatarData) {
+      return showToast('กรุณาเลือกรูปโปรไฟล์ก่อนวิเคราะห์นะครับ');
+    }
+    const btn = document.getElementById('analyzePhotoBtn');
+    btn.disabled = true;
+    btn.textContent = 'กำลังวิเคราะห์รูป...';
+    try {
+      const data = await api('/api/personas/analyze-photo', {
+        method: 'POST',
+        body: JSON.stringify({
+          avatarData: pendingAvatarData,
+          name: document.getElementById('personaName').value,
+          relationship: document.getElementById('personaRelationship').value,
+        }),
+      });
+      document.getElementById('personaAvatarAnalysis').value = data.analysis || '';
+      document.getElementById('photoAnalysisBox').classList.remove('hidden');
+      showToast('วิเคราะห์บรรยากาศจากรูปเสร็จแล้วครับ');
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'วิเคราะห์บรรยากาศจากรูป';
+    }
+  });
+
+  document.getElementById('personaForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('personaIdInput').value;
+    const payload = {
+      name: document.getElementById('personaName').value.trim(),
+      relationship: document.getElementById('personaRelationship').value.trim() || 'คนที่คิดถึง',
+      avatar_data: pendingAvatarData,
+      avatar_analysis: document.getElementById('personaAvatarAnalysis').value.trim(),
+      self_pronoun: document.getElementById('personaSelfPronoun').value.trim(),
+      user_pronoun: document.getElementById('personaUserPronoun').value.trim(),
+      ending_particle: document.getElementById('personaEnding').value.trim(),
+      tone: document.getElementById('personaTone').value.trim(),
+      emoji_level: document.getElementById('personaEmoji').value,
+      reply_length: document.getElementById('personaLength').value,
+      personality_notes: document.getElementById('personaNotes').value.trim(),
+      memories: document.getElementById('personaMemories').value.trim(),
+      proactive_enabled: document.getElementById('personaProactive').checked,
+      proactive_frequency: document.getElementById('personaProactiveFreq').value,
+      proactive_photo_enabled: document.getElementById('personaProactivePhoto').checked,
+      voice_preset: document.getElementById('personaVoicePreset').value,
+      voice_sample_name: pendingVoiceName,
+      voice_sample_data: pendingVoiceData,
+      voice_consent: document.getElementById('personaVoiceConsent').checked,
+    };
+
+    try {
+      if (id) {
+        await api(`/api/personas/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        showToast('อัปเดตข้อมูลเรียบร้อยแล้วครับ');
+        closeModal('personaModal');
+        await loadPersonas(true);
+      } else {
+        const res = await api('/api/personas', { method: 'POST', body: JSON.stringify(payload) });
+        showToast(`เพิ่ม "${payload.name}" เรียบร้อยแล้วครับ`);
+        closeModal('personaModal');
+        await loadPersonas(false);
+        if (res.persona?.id) await selectPersona(res.persona.id);
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('deletePersonaBtn').addEventListener('click', async () => {
+    const id = document.getElementById('personaIdInput').value;
+    if (!id) return;
+    if (!confirm('ต้องการลบรายชื่อและประวัติแชททั้งหมดของคนนี้ใช่ไหมครับ?')) return;
+    await api(`/api/personas/${id}`, { method: 'DELETE' });
+    closeModal('personaModal');
+    await loadPersonas(false);
+    showToast('ลบรายชื่อเรียบร้อยแล้ว');
+  });
+
+  // Voice call & photo attachment events
+  document.getElementById('startCallBtn').addEventListener('click', startVoiceCall);
+  document.getElementById('callHangupBtn').addEventListener('click', hangupVoiceCall);
+  document.getElementById('callMicBtn').addEventListener('click', toggleCallMic);
+
+  document.getElementById('chatPhotoInput').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      pendingChatPhotoData = await resizeImageFile(file, 720);
+      document.getElementById('composerPreviewImg').src = pendingChatPhotoData;
+      document.getElementById('composerImagePreview').classList.remove('hidden');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+  document.getElementById('removeAttachedPhotoBtn').addEventListener('click', () => {
+    pendingChatPhotoData = '';
+    document.getElementById('composerImagePreview').classList.add('hidden');
+    document.getElementById('chatPhotoInput').value = '';
+  });
+
+  document.getElementById('personaVoiceFile').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1.8 * 1024 * 1024) {
+      return showToast('กรุณาเลือกไฟล์เสียงขนาดไม่เกิน 1.8 MB (ประมาณ 10–30 วินาที) ครับ');
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingVoiceName = file.name;
+      pendingVoiceData = String(reader.result || '');
+      document.getElementById('voiceSampleLabel').textContent = `อัปโหลดแล้ว: ${file.name}`;
+      showToast('แนบไฟล์เสียงต้นฉบับเรียบร้อยครับ');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('profAiEngine').addEventListener('change', (e) => {
+    document.getElementById('ollamaConfigWrap').classList.toggle('hidden', e.target.value !== 'ollama');
+  });
+
+  document.getElementById('enableNotifBtn').addEventListener('click', async () => {
+    if (!('Notification' in window)) return showToast('เบราว์เซอร์นี้ไม่รองรับแจ้งเตือนหน้าจอ');
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      showToast('เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้วครับ');
+      openProfileModal();
+    } else {
+      showToast('ไม่ได้รับอนุญาตให้แสดงแจ้งเตือน');
+    }
+  });
+
+  document.getElementById('verifyAgeBtn').addEventListener('click', async () => {
+    const birthYear = document.getElementById('profBirthYear').value.trim();
+    if (!birthYear) return showToast('กรุณากรอกปีเกิดก่อนครับ');
+    try {
+      const data = await api('/api/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ birthYear }),
+      });
+      currentUser = data.user;
+      openProfileModal();
+      showToast('ยืนยันอายุ 18+ เรียบร้อยแล้วครับ');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('openProfileBtn').addEventListener('click', openProfileModal);
+  const testSoundBtn = document.getElementById('testSoundBtn');
+  if (testSoundBtn) {
+    testSoundBtn.addEventListener('click', () => {
+      const selected = document.getElementById('profSoundStyle')?.value || soundStyle;
+      playChime('receive', selected);
+    });
+  }
+  document.getElementById('profileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const chosenSound = document.getElementById('profSoundStyle')?.value;
+    if (chosenSound) {
+      soundStyle = chosenSound;
+      localStorage.setItem('kt_sound_style', chosenSound);
+    }
+    const payload = {
+      nickname: document.getElementById('profNickname').value.trim(),
+      birthday: document.getElementById('profBirthday').value.trim(),
+      interests: document.getElementById('profInterests').value.trim(),
+      bio: document.getElementById('profBio').value.trim(),
+      aiEngine: document.getElementById('profAiEngine').value,
+      ollamaUrl: document.getElementById('profOllamaUrl').value.trim(),
+      ollamaModel: document.getElementById('profOllamaModel').value.trim(),
+      allow18Plus: document.getElementById('profAllow18').checked,
+    };
+    const keyVal = document.getElementById('profApiKey').value.trim();
+    if (keyVal) payload.apiKey = keyVal;
+
+    try {
+      const data = await api('/api/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) });
+      currentUser = data.user;
+      updateDemoBadge();
+      closeModal('profileModal');
+      showToast('บันทึกโปรไฟล์เรียบร้อยแล้วครับ');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('deleteAccountBtn').addEventListener('click', async () => {
+    if (!confirm('ยืนยันลบบัญชีและข้อมูลแชททั้งหมดของคุณอย่างถาวรใช่ไหมครับ? (ไม่สามารถกู้คืนได้)')) {
+      return;
+    }
+    await api('/api/auth/account', { method: 'DELETE' });
+    closeModal('profileModal');
+    enterLanding();
+    showToast('ลบบัญชีและข้อมูลทั้งหมดเรียบร้อยแล้วครับ');
+  });
+
+  document.getElementById('openFeedbackBtn').addEventListener('click', () => openModal('feedbackModal'));
+  document.getElementById('feedbackForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('feedbackInput').value.trim();
+    if (!msg) return;
+    try {
+      await api('/api/feedback', { method: 'POST', body: JSON.stringify({ message: msg }) });
+      document.getElementById('feedbackForm').reset();
+      closeModal('feedbackModal');
+      showToast('ขอบคุณสำหรับข้อเสนอแนะมากครับ');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
+
+// ================= BOOTSTRAP =================
+async function init() {
+  applyAppearance();
+  initLandingDemo();
+  bindEvents();
+
+  try {
+    appConfig = await api('/api/config');
+    if (appConfig.disclaimer) {
+      document.getElementById('landingDisclaimer').textContent = appConfig.disclaimer;
+    }
+    const me = await api('/api/auth/me');
+    if (me.user) {
+      await enterApp(me.user);
+    } else {
+      enterLanding();
+    }
+  } catch (err) {
+    showToast(`โหลดระบบไม่สำเร็จ: ${err.message}`);
+  }
+}
+
+init();
+
+// ================= PWA INSTALL FOR MOBILE (Android / iOS) =================
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+});
+
+async function handleInstallApp() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (outcome === 'accepted') {
+      showToast('กำลังติดตั้งแอป “คิดถึง” ลงบนหน้าจอของคุณครับ');
+    }
+    return;
+  }
+
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isIOS) {
+    alert(
+      'วิธีติดตั้งลง iPhone / iPad:\n1. แตะปุ่ม "แชร์" (สี่เหลี่ยมมีลูกศรชี้ขึ้น) ด้านล่างของ Safari\n2. เลื่อนลงแล้วแตะ "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)\n3. กด "เพิ่ม" ก็จะได้ไอคอนแอป คิดถึง บนหน้าจอเลยครับ'
+    );
+  } else {
+    alert(
+      'วิธีติดตั้งลงมือถือ Android / Chrome:\n1. แตะจุด 3 จุด (⋮) มุมขวาบนของเบราว์เซอร์\n2. แตะ "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก" (Add to Home screen)\nแอปจะเปิดเต็มจอเหมือนแอปจริงเลยครับ'
+    );
+  }
+}
+
+document.getElementById('landingInstallBtn')?.addEventListener('click', handleInstallApp);
+document.getElementById('sidebarInstallBtn')?.addEventListener('click', handleInstallApp);
+
+// Register lightweight PWA Service Worker (Phase 4)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}

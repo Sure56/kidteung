@@ -1,0 +1,16 @@
+{
+  "name": "คิดถึง (KidTeung)",
+  "short_name": "คิดถึง",
+  "description": "พื้นที่พักใจ ให้คุณได้กลับมาคุยกับคนที่คิดถึง",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#3d6b59",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

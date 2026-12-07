@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>คิดถึง — พื้นที่พักใจ คุยกับคนที่คิดถึง</title>
+  <meta name="theme-color" content="#3d6b59" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="คิดถึง" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ================= LANDING PAGE ================= -->
+  <div id="landingView" class="landing">
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <header class="landing-nav">
+      <a href="#" class="brand-mark" aria-label="คิดถึง">
+        <span class="brand-emblem">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>คิดถึง</strong>
+          <small>KidTeung</small>
+        </span>
+      </a>
+
+      <nav class="nav-actions">
+        <button class="btn-subtle" id="landingThemeBtn" title="สลับโหมดมืด/สว่าง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span>โหมดมืด</span>
+        </button>
+        <button class="btn-subtle" id="landingLargeBtn" title="ขยายตัวอักษรให้อ่านง่าย">ก+ ตัวใหญ่</button>
+        <button class="btn-subtle" id="landingInstallBtn" title="ติดตั้งลงหน้าจอมือถือ">ติดตั้งลงมือถือ</button>
+        <button class="btn-subtle" id="landingDonateBtn">สนับสนุน</button>
+        <button class="btn-primary" id="openLoginBtn">เข้าสู่ระบบ</button>
+      </nav>
+    </header>
+
+    <main class="landing-hero">
+      <div class="hero-copy">
+        <div class="eyebrow">เปิดให้ใช้งานฟรี • พื้นที่ส่วนตัวสำหรับทุกวัย</div>
+        <h1>
+          บางความคิดถึง<br />
+          แค่อยากมีใครสักคน<br />
+          <em>นั่งฟังอยู่ตรงนี้</em>
+        </h1>
+        <p class="hero-lead">
+          “คิดถึง” คือห้องแชทส่วนตัวที่เรียบง่ายและอบอุ่น ให้คุณได้พิมพ์ระบายความเหนื่อยล้า
+          หรือกลับมาคุยกับคนที่คุณคิดถึงในบรรยากาศที่คุ้นเคย ใช้งานง่ายเหมือนแชทคุยกับคนในครอบครัว
+        </p>
+
+        <div class="hero-cta">
+          <button class="btn-primary btn-lg" id="openRegisterBtn">เริ่มสร้างห้องแชทฟรี</button>
+          <button class="btn-ghost btn-lg" id="tryDemoScrollBtn">ลองดูตัวอย่างห้องแชท</button>
+        </div>
+
+        <div class="hero-notes">
+          <div class="note-item">
+            <span class="note-dot"></span>
+            <span>อ่านง่าย ตัวอักษรปรับใหญ่ได้ ผู้สูงอายุใช้สะดวก</span>
+          </div>
+          <div class="note-item">
+            <span class="note-dot"></span>
+            <span>ใส่รูปโปรไฟล์ ปรับคำเรียกและนิสัยให้ใกล้เคียงความทรงจำ</span>
+          </div>
+          <div class="note-item">
+            <span class="note-dot"></span>
+            <span>ข้อความเข้ารหัสส่วนตัว ไม่แชร์ต่อ และไม่เก็บไปเทรน AI</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Realistic Phone Frame Demo -->
+      <div class="phone-stage" id="demoSection">
+        <div class="phone-frame">
+          <div class="phone-notch"></div>
+          <div class="phone-header">
+            <div class="avatar-circle sm">ยาย</div>
+            <div class="phone-header-meta">
+              <div class="phone-name">คุณยาย</div>
+              <div class="phone-status"><span class="status-dot"></span> ใช้งานอยู่</div>
+            </div>
+          </div>
+
+          <div class="phone-chat" id="demoMessages">
+            <div class="date-pill">วันนี้</div>
+
+            <div class="msg-group incoming">
+              <div class="avatar-circle xs">ยาย</div>
+              <div class="msg-stack">
+                <div class="msg-line">
+                  <div class="bubble">ว่าไงหลาน วันนี้เหนื่อยไหม กินข้าวหรือยังลูก</div>
+                  <span class="time-stamp">21:40</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg-group outgoing">
+              <div class="msg-stack">
+                <div class="msg-line">
+                  <div class="time-col">
+                    <span class="read-mark">อ่านแล้ว</span>
+                    <span class="time-stamp">21:42</span>
+                  </div>
+                  <div class="bubble">วันนี้เหนื่อยมากเลยยาย คิดถึงกับข้าวฝีมือยายจัง</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="msg-group incoming">
+              <div class="avatar-circle xs">ยาย</div>
+              <div class="msg-stack">
+                <div class="msg-line">
+                  <div class="bubble">โถ่ลูกเอ๊ย พักหน่อยนะ อย่าฝืนตัวเองมากนัก ยายอยู่ตรงนี้คอยฟังเสมอนะ ค่อยๆ เล่าให้ยายฟังได้เลย</div>
+                  <span class="time-stamp">21:43</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-demo-bar">
+            <span class="demo-bar-label">ลองแตะเพื่อดูจังหวะการตอบเหมือนคนจริง</span>
+            <div class="demo-chips">
+              <button type="button" class="demo-chip" data-demo="vent">วันนี้ท้อมากเลยยาย</button>
+              <button type="button" class="demo-chip" data-demo="unsend">ลองกดยกเลิกข้อความ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="landing-footer">
+      <p id="landingDisclaimer">
+        AI สร้างขึ้นเพื่อเป็นพื้นที่ปลอดภัยและเยียวยาใจ นิสัยและคำพูดอาจไม่เหมือนคนจริง 100%
+      </p>
+      <p class="footer-credit">สร้างด้วยความคิดถึง • เปิดให้ใช้งานฟรีสำหรับทุกคน สนับสนุนได้ตามความสมัครใจ</p>
+    </footer>
+  </div>
+
+  <!-- ================= MAIN CHAT APP ================= -->
+  <div id="appView" class="app-shell hidden">
+    <!-- Left Contact List -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-mark compact">
+          <span class="brand-emblem sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+          </span>
+          <strong>คิดถึง</strong>
+        </div>
+
+        <div class="top-tools">
+          <button class="icon-btn" id="themeToggleBtn" title="สลับโหมดมืด/สว่าง" aria-label="สลับธีม">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button class="icon-btn text-btn" id="largeTextToggleBtn" title="สลับตัวอักษรใหญ่">ก+</button>
+          <button class="icon-btn" id="soundToggleBtn" title="เปิด/ปิดเสียงแจ้งเตือน" aria-label="เสียงแจ้งเตือน">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-subhead">
+        <span>ห้องแชทของคุณ</span>
+        <button class="btn-add-person" id="addPersonaBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>เพิ่มคนใหม่</span>
+        </button>
+      </div>
+
+      <div class="contact-list" id="contactList"></div>
+
+      <div class="sidebar-bottom">
+        <button class="sidebar-link" id="openProfileBtn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>โปรไฟล์ & ตั้งค่า API</span>
+        </button>
+        <div class="sidebar-bottom-row">
+          <button class="sidebar-mini" id="sidebarInstallBtn">ลงมือถือ</button>
+          <button class="sidebar-mini" id="appDonateBtn">สนับสนุน</button>
+          <button class="sidebar-mini" id="openFeedbackBtn">ติชม</button>
+          <button class="sidebar-mini danger-text" id="logoutBtn">ออก</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right Chat Window -->
+    <main class="chat-panel">
+      <header class="chat-header" id="chatHeader">
+        <div class="chat-header-left">
+          <button class="icon-btn mobile-only" id="backToContactsBtn" aria-label="กลับไปหน้ารายชื่อ">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <div class="avatar-circle sm" id="activeAvatar">ค</div>
+          <div class="chat-header-info">
+            <h2 id="activePersonaName">เลือกห้องแชท</h2>
+            <span class="online-text" id="activePersonaSub">
+              <span class="status-dot"></span> พร้อมรับฟังเสมอ
+            </span>
+          </div>
+        </div>
+        <div class="chat-header-right">
+          <button class="icon-btn" id="startCallBtn" title="โทรคุยด้วยเสียง" aria-label="โทรด้วยเสียง">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+          </button>
+          <button class="icon-btn" id="toggleSearchBtn" title="ค้นหาข้อความเก่า" aria-label="ค้นหา">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button class="icon-btn" id="editPersonaBtn" title="แก้ไขนิสัยและรูปโปรไฟล์" aria-label="แก้ไขข้อมูล">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          </button>
+          <button class="icon-btn" id="clearChatBtn" title="ล้างข้อความในห้องนี้" aria-label="ล้างแชท">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Search Bar -->
+      <div class="search-bar hidden" id="searchBar">
+        <input type="text" id="searchInput" placeholder="พิมพ์คำที่ต้องการค้นหาในห้องแชทนี้..." />
+        <button class="btn-subtle" id="clearSearchBtn">ปิด</button>
+      </div>
+
+      <!-- Subtle Disclaimer Strip -->
+      <div class="disclaimer-strip" id="disclaimerStrip">
+        <span>พื้นที่ส่วนตัวเพื่อเยียวยาใจ • นิสัย AI อาจไม่เหมือนคนจริง 100%</span>
+        <span id="demoModeBadge" class="demo-badge hidden">โหมดเดโม (ใส่ Gemini API Key ในโปรไฟล์เพื่อเชื่อมต่อเต็มระบบ)</span>
+      </div>
+
+      <!-- Messages Feed -->
+      <section class="chat-feed" id="chatFeed">
+        <div class="empty-chat" id="emptyChatState">
+          <div class="empty-circle">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+          </div>
+          <h3>เริ่มทักทายได้เลย</h3>
+          <p>พิมพ์เล่าเรื่องวันนี้ หรือกด <strong>เพิ่มคนใหม่</strong> เพื่อสร้างห้องแชทกับคนที่คุณคิดถึง</p>
+        </div>
+      </section>
+
+      <!-- Blinking Typing Indicator -->
+      <div class="typing-row hidden" id="typingIndicator">
+        <div class="avatar-circle xs" id="typingAvatar">ค</div>
+        <div class="typing-bubble" aria-label="กำลังพิมพ์">
+          <span class="dot"></span>
+          <span class="dot"></span>
+          <span class="dot"></span>
+        </div>
+      </div>
+
+      <!-- Message Composer -->
+      <footer class="chat-composer-wrap">
+        <div id="composerImagePreview" class="composer-preview hidden">
+          <img id="composerPreviewImg" src="" alt="รูปที่แนบ" />
+          <button type="button" class="icon-btn" id="removeAttachedPhotoBtn" title="ลบรูปที่แนบ">✕</button>
+        </div>
+        <form class="chat-composer" id="messageForm">
+          <label class="icon-btn attach-btn" title="ส่งรูปภาพ" aria-label="แนบรูปภาพ">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <input type="file" id="chatPhotoInput" accept="image/*" hidden />
+          </label>
+          <textarea
+            id="messageInput"
+            rows="1"
+            placeholder="พิมพ์ข้อความ..."
+          ></textarea>
+          <button type="submit" class="send-btn" id="sendMsgBtn" aria-label="ส่งข้อความ">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ================= AUTH MODAL ================= -->
+  <div class="modal-overlay hidden" id="authModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="authTitle">เข้าสู่ระบบ</h3>
+        <button class="icon-btn close-modal" data-close="authModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="authForm" class="modal-body">
+        <div class="auth-tabs">
+          <button type="button" class="tab-btn active" id="tabLogin">เข้าสู่ระบบ</button>
+          <button type="button" class="tab-btn" id="tabRegister">สมัครสมาชิกฟรี</button>
+        </div>
+
+        <label class="form-label" for="authUsername">ชื่อผู้ใช้ (Username)</label>
+        <input id="authUsername" type="text" required minlength="3" maxlength="32" placeholder="เช่น somchai99" />
+
+        <div id="nicknameFieldWrap" class="hidden">
+          <label class="form-label" for="authNickname">ชื่อเล่นของคุณ (เพื่อให้คนที่คุยด้วยเรียก)</label>
+          <input id="authNickname" type="text" maxlength="60" placeholder="เช่น บาส, น้องเมย์" />
+        </div>
+
+        <label class="form-label" for="authPassword">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</label>
+        <input id="authPassword" type="password" required minlength="6" placeholder="••••••••" />
+
+        <div class="form-error hidden" id="authError"></div>
+        <button type="submit" class="btn-primary full-width btn-lg" id="authSubmitBtn">เข้าสู่ระบบ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= PERSONA BUILDER MODAL ================= -->
+  <div class="modal-overlay hidden" id="personaModal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="personaModalTitle">สร้างคนที่คุณคิดถึง</h3>
+        <button class="icon-btn close-modal" data-close="personaModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="personaForm" class="modal-body">
+        <input type="hidden" id="personaIdInput" />
+
+        <div class="avatar-upload-box">
+          <div class="avatar-circle lg" id="personaAvatarPreview">ค</div>
+          <div class="avatar-upload-controls">
+            <label class="btn-subtle upload-btn">
+              เลือกรูปโปรไฟล์
+              <input type="file" id="personaAvatarFile" accept="image/*" hidden />
+            </label>
+            <button type="button" class="btn-ghost" id="analyzePhotoBtn">วิเคราะห์บรรยากาศจากรูป</button>
+            <small class="help-text">ระบบย่อรูปอัตโนมัติให้เบาและปลอดภัย</small>
+          </div>
+        </div>
+
+        <div id="photoAnalysisBox" class="analysis-box hidden">
+          <label class="form-label" for="personaAvatarAnalysis">สิ่งที่สัมผัสได้จากรูปโปรไฟล์ (ปรับแก้ได้)</label>
+          <textarea id="personaAvatarAnalysis" rows="2"></textarea>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="form-label" for="personaName">ชื่อที่อยากเรียก *</label>
+            <input id="personaName" type="text" required placeholder="เช่น คุณยาย, พี่ต้น, แม่" />
+          </div>
+          <div>
+            <label class="form-label" for="personaRelationship">ความสัมพันธ์</label>
+            <input id="personaRelationship" type="text" placeholder="เช่น ยาย, แฟน, เพื่อนสนิท, แม่" />
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label class="form-label" for="personaSelfPronoun">เขาแทนตัวเองว่า</label>
+            <input id="personaSelfPronoun" type="text" placeholder="เช่น ยาย, เค้า, พี่" />
+          </div>
+          <div>
+            <label class="form-label" for="personaUserPronoun">เขาเรียกคุณว่า</label>
+            <input id="personaUserPronoun" type="text" placeholder="เช่น หลาน, เธอ, ลูก" />
+          </div>
+          <div>
+            <label class="form-label" for="personaEnding">คำลงท้ายที่ชอบใช้</label>
+            <input id="personaEnding" type="text" placeholder="เช่น นะลูก, นะ, คับ, จ้า" />
+          </div>
+        </div>
+
+        <label class="form-label" for="personaTone">โทนอารมณ์ / สไตล์การคุย</label>
+        <input id="personaTone" type="text" placeholder="เช่น อบอุ่น ใจดี, ขี้เล่น กวนๆ นิดหน่อย, อ่อนโยน" />
+
+        <div class="grid-2">
+          <div>
+            <label class="form-label" for="personaEmoji">การใช้อีโมจิ</label>
+            <select id="personaEmoji">
+              <option value="ไม่ใช้อีโมจิเลย">ไม่ใช้อีโมจิเลย</option>
+              <option value="น้อยๆ น่ารัก">น้อยๆ น่ารัก</option>
+              <option value="พอดีๆ" selected>พอดีๆ</option>
+              <option value="เยอะหน่อย สดใส">เยอะหน่อย สดใส</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label" for="personaLength">ความยาวคำตอบ</label>
+            <select id="personaLength">
+              <option value="สั้นมาก 1-2 ประโยคเหมือนแชทเร็วๆ">สั้นมาก (1–2 ประโยค)</option>
+              <option value="สั้นกระชับเหมือนแชทจริง" selected>สั้นกระชับเหมือนแชทจริง</option>
+              <option value="อบอุ่น ละเอียดปานกลาง">อบอุ่น ละเอียดปานกลาง</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="form-label" for="personaNotes">นิสัยเฉพาะตัว / คำติดปาก</label>
+        <textarea id="personaNotes" rows="2" placeholder="เช่น ชอบเตือนให้นอนเร็ว ชอบถามว่ากินข้าวหรือยัง ไม่ชอบให้เครียด"></textarea>
+
+        <label class="form-label" for="personaMemories">ความทรงจำหรือเรื่องราวร่วมกัน</label>
+        <textarea id="personaMemories" rows="2" placeholder="เช่น ชอบทำไข่เจียวให้กิน เคยไปเที่ยวทะเลด้วยกัน"></textarea>
+
+        <div class="toggle-list">
+          <label class="check-row">
+            <input type="checkbox" id="personaProactive" checked />
+            <span>ให้สุ่มทักมาก่อนเองแบบธรรมชาติ (ไม่ล็อกเวลา และไม่สแปม)</span>
+          </label>
+          <div id="proactiveFreqWrap" style="margin-left:24px;">
+            <label class="form-label" for="personaProactiveFreq" style="margin-top:0;">ความถี่ในการสุ่มทัก</label>
+            <select id="personaProactiveFreq">
+              <option value="natural">นานๆ ทักที แบบธรรมชาติ (สุ่มทุก 25–90 นาที)</option>
+              <option value="often">ทักบ่อยหน่อย เหมือนคนคิดถึงกัน (สุ่มทุก 8–25 นาที)</option>
+              <option value="test">โหมดทดสอบให้เห็นผลไว (สุ่มทุก 45–90 วินาที)</option>
+            </select>
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="personaProactivePhoto" />
+            <span>อนุญาตให้สุ่มส่งรูปภาพมาให้ดูเอง เหมือนถ่ายส่งมาอวด (เช่น ดอกไม้/ท้องฟ้า)</span>
+          </label>
+        </div>
+
+        <hr class="divider" />
+        <label class="form-label">การตั้งค่าเสียงพูด & เสียงต้นฉบับ (สำหรับการโทรคุย)</label>
+        <div class="grid-2">
+          <div>
+            <label class="form-label" for="personaVoicePreset">โทนเสียงพูด (Gemini TTS)</label>
+            <select id="personaVoicePreset">
+              <option value="Kore">เสียงหญิง อบอุ่น อ่อนโยน (Kore)</option>
+              <option value="Aoede">เสียงหญิง นุ่มนวล สดใส (Aoede)</option>
+              <option value="Puck">เสียงชาย เป็นกันเอง อบอุ่น (Puck)</option>
+              <option value="Charon">เสียงชาย สุขุม น่าเชื่อถือ (Charon)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">ไฟล์เสียงต้นฉบับ (10–30 วินาที)</label>
+            <label class="btn-subtle upload-btn" style="border:1px solid var(--border);width:100%;justify-content:center;">
+              อัปโหลดคลิปเสียงต้นฉบับ
+              <input type="file" id="personaVoiceFile" accept="audio/*" hidden />
+            </label>
+            <small class="help-text" id="voiceSampleLabel">ยังไม่ได้อัปโหลดไฟล์เสียง</small>
+          </div>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="personaVoiceConsent" />
+          <span>ฉันยืนยันว่ามีสิทธิ์/ความยินยอมในการใช้ไฟล์เสียงนี้เพื่อการเยียวยาใจส่วนตัวเท่านั้น</span>
+        </label>
+
+        <div class="modal-footer-row">
+          <button type="button" class="btn-danger hidden" id="deletePersonaBtn">ลบรายชื่อนี้</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn-subtle close-modal" data-close="personaModal">ยกเลิก</button>
+          <button type="submit" class="btn-primary">บันทึก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= USER PROFILE & SETTINGS MODAL ================= -->
+  <div class="modal-overlay hidden" id="profileModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>โปรไฟล์และตั้งค่า</h3>
+        <button class="icon-btn close-modal" data-close="profileModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="profileForm" class="modal-body">
+        <label class="form-label" for="profNickname">ชื่อเล่นของคุณ</label>
+        <input id="profNickname" type="text" maxlength="60" />
+
+        <label class="form-label" for="profBirthday">วันเกิด</label>
+        <input id="profBirthday" type="text" placeholder="เช่น 12 สิงหาคม" />
+
+        <label class="form-label" for="profInterests">สิ่งที่คุณชอบ / งานอดิเรก</label>
+        <input id="profInterests" type="text" placeholder="เช่น ฟังเพลง ปลูกต้นไม้ เล่นเกม" />
+
+        <label class="form-label" for="profBio">เล่าเกี่ยวกับตัวคุณสั้นๆ</label>
+        <textarea id="profBio" rows="2" placeholder="เช่น ช่วงนี้ทำงานหนัก อยากมีคนคุยก่อนนอน"></textarea>
+
+        <hr class="divider" />
+
+        <label class="form-label" for="profApiKey">Google Gemini API Key ส่วนตัว (ไม่บังคับ — เก็บแบบเข้ารหัส)</label>
+        <input id="profApiKey" type="password" placeholder="วาง AIza... (เว้นว่างถ้าใช้คีย์ของระบบ)" />
+        <small class="help-text" id="apiKeyStatusText">รับคีย์ฟรีได้ที่ Google AI Studio</small>
+
+        <hr class="divider" />
+
+        <label class="form-label" for="profSoundStyle">สไตล์เสียงแจ้งเตือนข้อความ</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select id="profSoundStyle" style="flex:1;">
+            <option value="line">สไตล์ LINE (ตึ๊ง-ดึง ใสๆ)</option>
+            <option value="messenger">สไตล์ Messenger (ป๊อป-ติ๊ง เด้งๆ)</option>
+          </select>
+          <button type="button" class="btn-ghost" id="testSoundBtn" style="padding:8px 14px;flex-shrink:0;">ลองฟัง</button>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;">
+          <span class="help-text" id="notifStatusText">แจ้งเตือนเด้งบนหน้าจอเมื่อ AI ทักมา</span>
+          <button type="button" class="btn-ghost" id="enableNotifBtn" style="padding:6px 12px;font-size:13px;">เปิดแจ้งเตือนหน้าจอ</button>
+        </div>
+
+        <hr class="divider" />
+
+        <label class="form-label" for="profAiEngine">ระบบ AI ที่ใช้ (รองรับออฟไลน์/ไม่ใช้ API)</label>
+        <select id="profAiEngine">
+          <option value="gemini">Google Gemini API (แนะนำ — ฟรี เบาเครื่อง รองรับรูปและเสียง)</option>
+          <option value="ollama">Ollama ในเครื่อง (ฟรี 100% ไม่ต้องใช้เน็ต/API)</option>
+          <option value="offline">โหมดพักใจออฟไลน์ (ไม่ต้องใช้เน็ต ไม่ต้องตั้งค่า)</option>
+        </select>
+        <div id="ollamaConfigWrap" class="grid-2 hidden">
+          <div>
+            <label class="form-label" for="profOllamaUrl">Ollama URL</label>
+            <input id="profOllamaUrl" type="text" placeholder="http://localhost:11434" />
+          </div>
+          <div>
+            <label class="form-label" for="profOllamaModel">ชื่อโมเดล Ollama</label>
+            <input id="profOllamaModel" type="text" placeholder="llama3.2" />
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <label class="form-label">การยืนยันอายุ (สำหรับโหมดสนทนาผู้ใหญ่ 18+)</label>
+        <div id="ageGateWrap" style="display:flex;gap:8px;align-items:center;">
+          <input id="profBirthYear" type="text" placeholder="ปีเกิด พ.ศ. หรือ ค.ศ. (เช่น 2540)" style="flex:1;" />
+          <button type="button" class="btn-ghost" id="verifyAgeBtn" style="padding:8px 14px;flex-shrink:0;">ยืนยันอายุ</button>
+        </div>
+        <label class="check-row hidden" id="allow18Wrap">
+          <input type="checkbox" id="profAllow18" />
+          <span>เปิดอนุญาตบทสนทนาสำหรับผู้ใหญ่ 18+ (ยืนยันอายุแล้ว)</span>
+        </label>
+
+        <div class="modal-footer-row">
+          <button type="button" class="btn-danger" id="deleteAccountBtn">ลบบัญชีถาวร</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn-subtle close-modal" data-close="profileModal">ปิด</button>
+          <button type="submit" class="btn-primary">บันทึกข้อมูล</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= DONATE MODAL ================= -->
+  <div class="modal-overlay hidden" id="donateModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>ร่วมสนับสนุน “คิดถึง”</h3>
+        <button class="icon-btn close-modal" data-close="donateModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="donateNote" class="donate-note"></p>
+        <div class="donate-box">
+          <div><strong>ผู้รับการสนับสนุน:</strong> <span id="donateName"></span></div>
+          <div id="donatePromptPayWrap" class="hidden">
+            <strong>พร้อมเพย์ (PromptPay):</strong> <code id="donatePromptPay"></code>
+          </div>
+          <div id="donateLinkWrap" class="hidden">
+            <a id="donateLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary full-width">เปิดหน้าสนับสนุน</a>
+          </div>
+          <small class="help-text">แอปนี้เปิดให้คุยฟรีเสมอ ไม่มีการเก็บค่าคุยครับ</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= FEEDBACK MODAL ================= -->
+  <div class="modal-overlay hidden" id="feedbackModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>ส่งข้อเสนอแนะ</h3>
+        <button class="icon-btn close-modal" data-close="feedbackModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="feedbackForm" class="modal-body">
+        <label class="form-label" for="feedbackInput">อยากให้ “คิดถึง” ปรับปรุงตรงไหนหรือเพิ่มฟีเจอร์อะไร บอกเราได้เลยครับ</label>
+        <textarea id="feedbackInput" rows="4" required placeholder="พิมพ์ความคิดเห็นของคุณที่นี่..."></textarea>
+        <div class="modal-footer-row">
+          <div class="spacer"></div>
+          <button type="button" class="btn-subtle close-modal" data-close="feedbackModal">ยกเลิก</button>
+          <button type="submit" class="btn-primary">ส่งความคิดเห็น</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= VOICE CALL MODAL (PHASE 3) ================= -->
+  <div class="modal-overlay hidden" id="voiceCallModal">
+    <div class="call-screen">
+      <div class="call-top">
+        <span class="call-badge">การโทรด้วยเสียง</span>
+        <span id="callTimer" class="call-timer">00:00</span>
+      </div>
+      <div class="call-center">
+        <div class="call-avatar-ring" id="callAvatarRing">
+          <div class="avatar-circle lg" id="callAvatar">ค</div>
+        </div>
+        <h3 id="callPersonaName">คุณยาย</h3>
+        <p id="callStatusText" class="call-status">กดปุ่มไมค์เพื่อเริ่มพูดคุยได้เลยครับ</p>
+        <div id="callTranscript" class="call-transcript"></div>
+      </div>
+      <div class="call-controls">
+        <button type="button" class="call-btn mic" id="callMicBtn" title="กดเพื่อพูด">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span id="callMicLabel">กดพูด</span>
+        </button>
+        <button type="button" class="call-btn hangup" id="callHangupBtn" title="วางสาย">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/></svg>
+          <span>วางสาย</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

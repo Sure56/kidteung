@@ -1,0 +1,14 @@
+{
+  "name": "kidteung",
+  "version": "1.0.0",
+  "description": "คิดถึง (KidTeung) — แอป AI แชทเยียวยาใจและคุยกับคนที่คิดถึง",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "admin": "node tools/admin-local.js",
+    "test": "node test/smoke.test.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.5.0"
+  }
+}
