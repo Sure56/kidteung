@@ -407,10 +407,22 @@ function openDonateModal() {
       document.getElementById('donateQrSection').classList.add('hidden');
     }
     if (appConfig.donate.link) {
-      document.getElementById('donateLink').href = appConfig.donate.link;
+      const link = appConfig.donate.link;
+      document.getElementById('donateLink').href = link;
       document.getElementById('donateLinkWrap').classList.remove('hidden');
+      const embedWrap = document.getElementById('donateEmbedWrap');
+      const embedFrame = document.getElementById('donateEmbedFrame');
+      // Embed Ko-fi directly inside the website modal!
+      const kofiMatch = link.match(/^https?:\/\/(?:www\.)?ko-fi\.com\/([a-zA-Z0-9_-]+)/i);
+      if (kofiMatch && embedWrap && embedFrame) {
+        embedFrame.src = `https://ko-fi.com/${kofiMatch[1]}/?hidefeed=true&widget=true&embed=true`;
+        embedWrap.classList.remove('hidden');
+      } else {
+        embedWrap?.classList.add('hidden');
+      }
     } else {
       document.getElementById('donateLinkWrap').classList.add('hidden');
+      document.getElementById('donateEmbedWrap')?.classList.add('hidden');
     }
   }
   openModal('donateModal');
