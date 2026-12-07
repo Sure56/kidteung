@@ -6,7 +6,7 @@
  * วิธีใช้งาน: npm run admin
  */
 const fs = require('fs');
-const { db, DB_PATH } = require('../lib/db');
+const { initDb, dbGet, dbAll, closeDb, isPostgres, DB_PATH } = require('../lib/db');
 
 function printHeader(title) {
   console.log('\n==================================================');
@@ -14,29 +14,36 @@ function printHeader(title) {
   console.log('==================================================');
 }
 
-function main() {
-  printHeader('คิดถึง (KidTeung) — Local-Only Owner Admin');
+async function main() {
+  await initDb();
+  printHeader('คิดถึง (KidTeung) v2.0 — Local-Only Owner Admin');
 
-  const dbSizeKb = fs.existsSync(DB_PATH)
-    ? (fs.statSync(DB_PATH).size / 1024).toFixed(1)
-    : '0';
+  if (isPostgres) {
+    console.log('ฐานข้อมูล:     PostgreSQL Cloud (ถาวร)');
+  } else {
+    const dbSizeKb = fs.existsSync(DB_PATH)
+      ? (fs.statSync(DB_PATH).size / 1024).toFixed(1)
+      : '0';
+    console.log(`ฐานข้อมูล:     ${DB_PATH} (${dbSizeKb} KB)`);
+  }
 
-  const userCount = db.prepare('SELECT COUNT(*) AS c FROM users').get().c;
-  const personaCount = db.prepare('SELECT COUNT(*) AS c FROM personas').get().c;
-  const messageCount = db.prepare('SELECT COUNT(*) AS c FROM messages').get().c;
-  const feedbackCount = db.prepare('SELECT COUNT(*) AS c FROM feedbacks').get().c;
-  const reportCount = db.prepare('SELECT COUNT(*) AS c FROM reports').get().c;
+  const userCount = (await dbGet('SELECT COUNT(*) AS c FROM users')).c;
+  const personaCount = (await dbGet('SELECT COUNT(*) AS c FROM personas')).c;
+  const messageCount = (await dbGet('SELECT COUNT(*) AS c FROM messages')).c;
+  const memoryCount = (await dbGet('SELECT COUNT(*) AS c FROM persona_memories')).c;
+  const feedbackCount = (await dbGet('SELECT COUNT(*) AS c FROM feedbacks')).c;
+  const reportCount = (await dbGet('SELECT COUNT(*) AS c FROM reports')).c;
 
-  console.log(`ฐานข้อมูล:     ${DB_PATH} (${dbSizeKb} KB)`);
-  console.log(`ผู้ใช้ทั้งหมด:   ${userCount} คน`);
-  console.log(`ห้องแชททั้งหมด: ${personaCount} ห้อง`);
-  console.log(`ข้อความทั้งหมด: ${messageCount} ข้อความ (เข้ารหัส AES-256-GCM)`);
-  console.log(`ข้อเสนอแนะ:    ${feedbackCount} รายการ`);
-  console.log(`แจ้งรายงาน:    ${reportCount} รายการ`);
+  console.log(`ผู้ใช้ทั้งหมด:    ${userCount} คน`);
+  console.log(`ห้องแชททั้งหมด:  ${personaCount} ห้อง`);
+  console.log(`ข้อความทั้งหมด:  ${messageCount} ข้อความ (เข้ารหัส AES-256-GCM)`);
+  console.log(`ความทรงจำระยะยาว: ${memoryCount} รายการ`);
+  console.log(`ข้อเสนอแนะ:     ${feedbackCount} รายการ`);
+  console.log(`แจ้งรายงาน:     ${reportCount} รายการ`);
 
-  const recentUsers = db
-    .prepare('SELECT id, username, nickname, ai_engine, created_at FROM users ORDER BY id DESC LIMIT 10')
-    .all();
+  const recentUsers = await dbAll(
+    'SELECT id, username, nickname, ai_engine, created_at FROM users ORDER BY id DESC LIMIT 10'
+  );
   if (recentUsers.length) {
     printHeader('ผู้ใช้ล่าสุด (สูงสุด 10 คน)');
     for (const u of recentUsers) {
@@ -44,13 +51,11 @@ function main() {
     }
   }
 
-  const feedbacks = db
-    .prepare(
-      `SELECT f.id, f.message, f.created_at, u.username
-       FROM feedbacks f LEFT JOIN users u ON f.user_id = u.id
-       ORDER BY f.id DESC LIMIT 10`
-    )
-    .all();
+  const feedbacks = await dbAll(
+    `SELECT f.id, f.message, f.created_at, u.username
+     FROM feedbacks f LEFT JOIN users u ON f.user_id = u.id
+     ORDER BY f.id DESC LIMIT 10`
+  );
   if (feedbacks.length) {
     printHeader('ข้อเสนอแนะจากผู้ใช้ (ล่าสุด 10 รายการ)');
     for (const f of feedbacks) {
@@ -58,13 +63,11 @@ function main() {
     }
   }
 
-  const reports = db
-    .prepare(
-      `SELECT r.id, r.reason, r.message_id, r.created_at, u.username
-       FROM reports r LEFT JOIN users u ON r.user_id = u.id
-       ORDER BY r.id DESC LIMIT 10`
-    )
-    .all();
+  const reports = await dbAll(
+    `SELECT r.id, r.reason, r.message_id, r.created_at, u.username
+     FROM reports r LEFT JOIN users u ON r.user_id = u.id
+     ORDER BY r.id DESC LIMIT 10`
+  );
   if (reports.length) {
     printHeader('รายการแจ้งปัญหา / ข้อความไม่เหมาะสม (ล่าสุด 10 รายการ)');
     for (const r of reports) {
@@ -73,7 +76,10 @@ function main() {
   }
 
   console.log('\nหมายเหตุ: ระบบนี้รันเฉพาะในเครื่องของคุณเท่านั้น ไม่มีหน้า /admin บนเว็บครับ\n');
-  db.close();
+  await closeDb();
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

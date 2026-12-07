@@ -13,6 +13,13 @@ let pendingVoiceData = '';
 let eventSource = null;
 const unreadCounts = new Map(); // personaId -> count
 
+// Voice note recording state (v2.0)
+let mediaRecorder = null;
+let recordedChunks = [];
+let recordingTimer = null;
+let recordingSec = 0;
+let recordingCanceled = false;
+
 // Voice call state
 let callActive = false;
 let callTimerInterval = null;
@@ -336,6 +343,27 @@ function openAuthModal(mode = 'login') {
   document.getElementById('authUsername').focus();
 }
 
+async function loadDonateQr(amount = 0) {
+  const qrSection = document.getElementById('donateQrSection');
+  const qrImg = document.getElementById('donateQrImg');
+  const qrCaption = document.getElementById('donateQrCaption');
+  try {
+    const data = await api(`/api/donate/qr?amount=${encodeURIComponent(amount)}`);
+    if (data.configured && data.dataUrl) {
+      qrImg.src = data.dataUrl;
+      qrCaption.textContent =
+        amount > 0
+          ? `ยอด ${amount} บาท • สแกนผ่านแอปธนาคารทุกแห่ง (PromptPay)`
+          : 'ระบุยอดเองได้ • สแกนผ่านแอปธนาคารทุกแห่ง (PromptPay)';
+      qrSection.classList.remove('hidden');
+    } else {
+      qrSection.classList.add('hidden');
+    }
+  } catch {
+    qrSection.classList.add('hidden');
+  }
+}
+
 function openDonateModal() {
   if (appConfig?.donate) {
     document.getElementById('donateName').textContent = appConfig.donate.name;
@@ -343,8 +371,13 @@ function openDonateModal() {
     if (appConfig.donate.promptpay) {
       document.getElementById('donatePromptPay').textContent = appConfig.donate.promptpay;
       document.getElementById('donatePromptPayWrap').classList.remove('hidden');
+      document.querySelectorAll('.amount-chip').forEach((c) => {
+        c.classList.toggle('active', c.dataset.amount === '0');
+      });
+      loadDonateQr(0);
     } else {
       document.getElementById('donatePromptPayWrap').classList.add('hidden');
+      document.getElementById('donateQrSection').classList.add('hidden');
     }
     if (appConfig.donate.link) {
       document.getElementById('donateLink').href = appConfig.donate.link;
@@ -480,6 +513,13 @@ function renderMessages() {
         img.className = 'bubble-photo';
         img.addEventListener('click', () => window.open(m.imageData, '_blank'));
         bubble.appendChild(img);
+      }
+      if (m.audioData) {
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = m.audioData;
+        audio.className = 'bubble-audio';
+        bubble.appendChild(audio);
       }
       if (m.content) {
         const txt = document.createElement('div');
@@ -636,28 +676,52 @@ async function handleSendMessage(e) {
       chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
     }
 
-    // 4. Wait for API reply, then ensure human-like typing duration based on reply length
+    // 4. Wait for API reply, then deliver 1–3 human bubbles sequentially (v2.0)
     const result = await apiPromise;
     if (!result.ok) throw result.err;
 
-    const replyText = result.data.assistantMessage?.content || '';
-    const desiredTypingMs = calcHumanTypingMs(replyText);
-    const alreadyTypedMs = Date.now() - typingStartedAt;
-    if (alreadyTypedMs < desiredTypingMs) {
-      await sleep(desiredTypingMs - alreadyTypedMs);
-    }
+    const replyList =
+      Array.isArray(result.data.assistantMessages) && result.data.assistantMessages.length
+        ? result.data.assistantMessages
+        : [result.data.assistantMessage].filter(Boolean);
 
-    // 5. Reveal complete reply all at once (Q57)
     if (activePersonaId === targetPersonaId) {
       currentMessages = currentMessages.filter((m) => m.id !== tempMsg.id);
-      currentMessages.push(result.data.userMessage, result.data.assistantMessage);
-      renderMessages();
-      playChime('receive');
+      currentMessages.push(result.data.userMessage);
     }
 
+    for (let i = 0; i < replyList.length; i++) {
+      const replyMsg = replyList[i];
+      const desiredTypingMs =
+        i === 0
+          ? calcHumanTypingMs(replyMsg.content)
+          : Math.min(2600, Math.max(950, 700 + (replyMsg.content || '').length * 38));
+
+      if (i > 0 && activePersonaId === targetPersonaId) {
+        typingIndicator.classList.remove('hidden');
+        setHeaderStatus(true);
+        chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+      }
+
+      const elapsed = i === 0 ? Date.now() - typingStartedAt : 0;
+      if (elapsed < desiredTypingMs) {
+        await sleep(desiredTypingMs - elapsed);
+      }
+
+      if (activePersonaId === targetPersonaId) {
+        typingIndicator.classList.add('hidden');
+        if (!currentMessages.some((m) => m.id === replyMsg.id)) {
+          currentMessages.push(replyMsg);
+        }
+        renderMessages();
+        playChime('receive');
+      }
+    }
+
+    const lastBubble = replyList[replyList.length - 1];
     const p = personas.find((item) => item.id === targetPersonaId);
-    if (p) {
-      p.lastMessagePreview = replyText.slice(0, 50);
+    if (p && lastBubble) {
+      p.lastMessagePreview = (lastBubble.content || '').slice(0, 50);
       renderContacts();
     }
   } catch (err) {
@@ -885,6 +949,182 @@ function openProfileModal() {
       ? 'ระบบมี Gemini API Key พร้อมใช้งานแล้ว (ไม่ต้องใส่เพิ่มก็ได้)'
       : 'ยังไม่มี API Key — ใส่ Google Gemini API Key เพื่อเปิดการคุย AI เต็มรูปแบบ';
   openModal('profileModal');
+}
+
+// ================= VOICE NOTE (AUDIO IN CHAT) & MEMORY BOOK (v2.0) =================
+async function sendVoiceNotePayload(audioDataUrl) {
+  if (!activePersonaId || isSending) return;
+  const targetPersonaId = activePersonaId;
+  isSending = true;
+  sendMsgBtn.disabled = true;
+
+  const tempMsg = {
+    id: -Date.now(),
+    personaId: targetPersonaId,
+    role: 'user',
+    content: '',
+    audioData: audioDataUrl,
+    isUnsent: false,
+    _unread: true,
+    createdAt: new Date().toISOString(),
+  };
+  currentMessages.push(tempMsg);
+  renderMessages();
+  playChime('send');
+
+  const apiPromise = api(`/api/personas/${targetPersonaId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ content: '', audioData: audioDataUrl }),
+  }).then(
+    (data) => ({ ok: true, data }),
+    (err) => ({ ok: false, err })
+  );
+
+  try {
+    await sleep(randBetween(800, 1300));
+    tempMsg._unread = false;
+    const tempEl = chatFeedEl.querySelector(`[data-msg-id="${tempMsg.id}"] .read-mark`);
+    if (tempEl) tempEl.classList.remove('hidden');
+
+    await sleep(randBetween(500, 900));
+    const typingStartedAt = Date.now();
+    if (activePersonaId === targetPersonaId) {
+      typingIndicator.classList.remove('hidden');
+      setHeaderStatus(true);
+      chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+    }
+
+    const result = await apiPromise;
+    if (!result.ok) throw result.err;
+
+    const replyList =
+      Array.isArray(result.data.assistantMessages) && result.data.assistantMessages.length
+        ? result.data.assistantMessages
+        : [result.data.assistantMessage].filter(Boolean);
+
+    if (activePersonaId === targetPersonaId) {
+      currentMessages = currentMessages.filter((m) => m.id !== tempMsg.id);
+      currentMessages.push(result.data.userMessage);
+    }
+
+    for (let i = 0; i < replyList.length; i++) {
+      const replyMsg = replyList[i];
+      const desiredMs = i === 0 ? calcHumanTypingMs(replyMsg.content) : 1300;
+      const elapsed = i === 0 ? Date.now() - typingStartedAt : 0;
+      if (i > 0 && activePersonaId === targetPersonaId) {
+        typingIndicator.classList.remove('hidden');
+        setHeaderStatus(true);
+      }
+      if (elapsed < desiredMs) await sleep(desiredMs - elapsed);
+      if (activePersonaId === targetPersonaId) {
+        typingIndicator.classList.add('hidden');
+        if (!currentMessages.some((m) => m.id === replyMsg.id)) currentMessages.push(replyMsg);
+        renderMessages();
+        playChime('receive');
+      }
+    }
+  } catch (err) {
+    showToast(err.message);
+    if (activePersonaId === targetPersonaId) await loadMessages(targetPersonaId);
+  } finally {
+    typingIndicator.classList.add('hidden');
+    setHeaderStatus(false);
+    isSending = false;
+    sendMsgBtn.disabled = false;
+  }
+}
+
+async function toggleVoiceNoteRecording() {
+  const btn = document.getElementById('voiceNoteBtn');
+  const bar = document.getElementById('recordingBar');
+  const timerTxt = document.getElementById('recordingTimerText');
+
+  if (mediaRecorder && mediaRecorder.state === 'recording') {
+    recordingCanceled = false;
+    mediaRecorder.stop();
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+    return showToast('เบราว์เซอร์นี้ไม่รองรับการอัดข้อความเสียงครับ');
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recordedChunks = [];
+    recordingSec = 0;
+    recordingCanceled = false;
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+    };
+    mediaRecorder.onstop = () => {
+      clearInterval(recordingTimer);
+      stream.getTracks().forEach((t) => t.stop());
+      btn.classList.remove('recording');
+      bar.classList.add('hidden');
+
+      if (recordingCanceled || !recordedChunks.length) return;
+      const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+      if (blob.size > 2.2 * 1024 * 1024) {
+        return showToast('ข้อความเสียงยาวเกินไป ลองอัดให้สั้นลงนิดนึงนะครับ');
+      }
+      const reader = new FileReader();
+      reader.onload = () => sendVoiceNotePayload(String(reader.result || ''));
+      reader.readAsDataURL(blob);
+    };
+
+    mediaRecorder.start();
+    btn.classList.add('recording');
+    bar.classList.remove('hidden');
+    timerTxt.textContent = 'กำลังอัดข้อความเสียง 0:00 — แตะปุ่มไมค์อีกครั้งเพื่อส่ง';
+    recordingTimer = setInterval(() => {
+      recordingSec += 1;
+      const m = Math.floor(recordingSec / 60);
+      const s = String(recordingSec % 60).padStart(2, '0');
+      timerTxt.textContent = `กำลังอัดข้อความเสียง ${m}:${s} — แตะปุ่มไมค์อีกครั้งเพื่อส่ง`;
+      if (recordingSec >= 45 && mediaRecorder?.state === 'recording') mediaRecorder.stop();
+    }, 1000);
+  } catch {
+    showToast('กรุณาอนุญาตการใช้ไมโครโฟนก่อนอัดเสียงนะครับ');
+  }
+}
+
+async function openMemoryModal() {
+  const p = getActivePersona();
+  if (!p) return showToast('กรุณาเลือกห้องแชทก่อนครับ');
+  document.getElementById('memoryModalTitle').textContent = `สมุดความทรงจำของ ${p.name}`;
+  openModal('memoryModal');
+  await refreshMemoryList();
+}
+
+async function refreshMemoryList() {
+  if (!activePersonaId) return;
+  const listEl = document.getElementById('memoryList');
+  listEl.innerHTML = `<div class="help-text">กำลังโหลด...</div>`;
+  try {
+    const data = await api(`/api/personas/${activePersonaId}/memories`);
+    const memories = data.memories || [];
+    if (!memories.length) {
+      listEl.innerHTML = `<div class="help-text" style="padding:10px 0;">ยังไม่มีความจำที่บันทึกไว้ — ลองคุยเล่าเรื่องของคุณ หรือพิมพ์เพิ่มด้านบนได้เลยครับ</div>`;
+      return;
+    }
+    listEl.innerHTML = '';
+    for (const mem of memories) {
+      const row = document.createElement('div');
+      row.className = 'memory-item';
+      row.innerHTML = `<span>${escapeHtml(mem.fact)}</span><button type="button" class="unsend-btn">ลบ</button>`;
+      row.querySelector('button').addEventListener('click', async () => {
+        await api(`/api/personas/${activePersonaId}/memories/${mem.id}`, { method: 'DELETE' });
+        await refreshMemoryList();
+      });
+      listEl.appendChild(row);
+    }
+  } catch (err) {
+    listEl.innerHTML = `<div class="form-error">${escapeHtml(err.message)}</div>`;
+  }
 }
 
 // ================= DESKTOP NOTIFICATIONS, REPORT & VOICE CALL =================
@@ -1396,6 +1636,49 @@ function bindEvents() {
     closeModal('personaModal');
     await loadPersonas(false);
     showToast('ลบรายชื่อเรียบร้อยแล้ว');
+  });
+
+  // v2.0 bindings: PromptPay QR, Memory Book, Voice Note, Terms
+  document.querySelectorAll('.amount-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.amount-chip').forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+      loadDonateQr(Number(chip.dataset.amount || 0));
+    });
+  });
+
+  document.getElementById('copyPromptPayBtn')?.addEventListener('click', async () => {
+    const num = document.getElementById('donatePromptPay')?.textContent?.trim();
+    if (!num) return;
+    await navigator.clipboard?.writeText(num).catch(() => {});
+    showToast(`คัดลอกเบอร์พร้อมเพย์ ${num} แล้วครับ`);
+  });
+
+  document.getElementById('donateThanksBtn')?.addEventListener('click', () => {
+    closeModal('donateModal');
+    showToast('ขอบคุณมากเลยครับ กำลังใจของคุณมีความหมายกับเรามากๆ 🤍');
+  });
+
+  document.getElementById('openTermsLandingBtn')?.addEventListener('click', () => openModal('termsModal'));
+  document.getElementById('openMemoryBtn')?.addEventListener('click', openMemoryModal);
+  document.getElementById('addMemoryForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('newMemoryInput');
+    const fact = input.value.trim();
+    if (!fact || !activePersonaId) return;
+    await api(`/api/personas/${activePersonaId}/memories`, {
+      method: 'POST',
+      body: JSON.stringify({ fact }),
+    });
+    input.value = '';
+    await refreshMemoryList();
+    showToast('จดจำไว้ในสมุดความทรงจำแล้วครับ');
+  });
+
+  document.getElementById('voiceNoteBtn')?.addEventListener('click', toggleVoiceNoteRecording);
+  document.getElementById('cancelRecordingBtn')?.addEventListener('click', () => {
+    recordingCanceled = true;
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
   });
 
   // Voice call & photo attachment events

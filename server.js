@@ -17,7 +17,7 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const { db } = require('./lib/db');
+const { initDb, dbGet, dbAll, dbRun, isPostgres } = require('./lib/db');
 const {
   encryptText,
   decryptText,
@@ -31,17 +31,19 @@ const {
   analyzeProfilePhoto,
   generateProactiveCheckin,
   synthesizeSpeech,
+  extractMemoryFact,
   getApiAlerts,
   DEFAULT_MODEL,
 } = require('./lib/gemini');
+const { generatePromptPayQrDataUrl } = require('./lib/promptpay');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
-// ================= REAL-TIME SSE CLIENTS & RANDOM PROACTIVE SCHEDULER =================
+// ================= REAL-TIME SSE & RANDOM PROACTIVE SCHEDULER =================
 const sseClients = new Map(); // userId -> Set<res>
-const proactiveInFlight = new Set(); // personaId currently generating proactive check-in
+const proactiveInFlight = new Set();
 
 function computeNextProactiveAt(frequency = 'natural') {
   const now = Date.now();
@@ -53,7 +55,6 @@ function computeNextProactiveAt(frequency = 'natural') {
     minMs = 8 * 60 * 1000;
     maxMs = 25 * 60 * 1000;
   } else {
-    // natural (default): random 25–90 minutes
     minMs = 25 * 60 * 1000;
     maxMs = 90 * 60 * 1000;
   }
@@ -73,36 +74,47 @@ function pushUserEvent(userId, eventName, payload) {
   }
 }
 
+async function getPersonaMemoryFacts(personaId, userId) {
+  const rows = await dbAll(
+    'SELECT id, fact_enc, created_at FROM persona_memories WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 25',
+    [personaId, userId]
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    fact: decryptText(r.fact_enc),
+    createdAt: r.created_at,
+  })).filter((r) => r.fact);
+}
+
 async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = false } = {}) {
   if (proactiveInFlight.has(persona.id)) return null;
   proactiveInFlight.add(persona.id);
 
   try {
-    // Anti-spam: do not send another proactive message if user hasn't replied to the previous one
     if (!bypassAntiSpam && persona.last_proactive_msg_id) {
-      const latest = db
-        .prepare('SELECT id, role FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1')
-        .get(persona.id, user.id);
-      if (latest && latest.id === persona.last_proactive_msg_id) {
+      const latest = await dbGet(
+        'SELECT id, role FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1',
+        [persona.id, user.id]
+      );
+      if (latest && Number(latest.id) === Number(persona.last_proactive_msg_id)) {
         const nextAt = computeNextProactiveAt(persona.proactive_frequency);
-        db.prepare('UPDATE personas SET next_proactive_at = ? WHERE id = ?').run(nextAt, persona.id);
+        await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [nextAt, persona.id]);
         return null;
       }
     }
 
-    // Reschedule next random time immediately so it never double-fires
     const nextAt = computeNextProactiveAt(persona.proactive_frequency);
-    db.prepare('UPDATE personas SET next_proactive_at = ? WHERE id = ?').run(nextAt, persona.id);
+    await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [nextAt, persona.id]);
 
-    // Notify client that persona started typing
     pushUserEvent(user.id, 'proactive_typing', {
       personaId: persona.id,
       personaName: persona.name,
     });
 
-    const historyRows = db
-      .prepare('SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC')
-      .all(persona.id, user.id);
+    const historyRows = await dbAll(
+      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+      [persona.id, user.id]
+    );
     const historyMessages = historyRows.map(serializeMessage);
     const personalKey = decryptText(user.api_key_enc);
 
@@ -118,22 +130,20 @@ async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = fals
       includePhoto: shouldSendPhoto,
     });
 
-    // Brief realistic typing pause before delivering live proactive message
     if (!bypassAntiSpam) {
       const targetMs = Math.min(3500, Math.max(1600, 1200 + aiResult.text.length * 40));
       const elapsed = Date.now() - typingStart;
-      if (elapsed < targetMs) {
-        await new Promise((r) => setTimeout(r, targetMs - elapsed));
-      }
+      if (elapsed < targetMs) await new Promise((r) => setTimeout(r, targetMs - elapsed));
     }
 
-    const aiInsert = db
-      .prepare('INSERT INTO messages (persona_id, user_id, role, content_enc, image_data) VALUES (?, ?, ?, ?, ?)')
-      .run(persona.id, user.id, 'assistant', encryptText(aiResult.text), aiResult.imageData || '');
+    const aiInsert = await dbRun(
+      'INSERT INTO messages (persona_id, user_id, role, content_enc, image_data) VALUES (?, ?, ?, ?, ?)',
+      [persona.id, user.id, 'assistant', encryptText(aiResult.text), aiResult.imageData || '']
+    );
     const aiMsgId = Number(aiInsert.lastInsertRowid);
-    db.prepare('UPDATE personas SET last_proactive_msg_id = ? WHERE id = ?').run(aiMsgId, persona.id);
+    await dbRun('UPDATE personas SET last_proactive_msg_id = ? WHERE id = ?', [aiMsgId, persona.id]);
 
-    const aiMsgRow = db.prepare('SELECT * FROM messages WHERE id = ?').get(aiMsgId);
+    const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [aiMsgId]);
     const serialized = serializeMessage(aiMsgRow);
 
     pushUserEvent(user.id, 'proactive_message', {
@@ -143,7 +153,7 @@ async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = fals
     });
 
     return serialized;
-  } catch (err) {
+  } catch {
     pushUserEvent(user.id, 'proactive_typing_stop', { personaId: persona.id });
     return null;
   } finally {
@@ -152,30 +162,34 @@ async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = fals
 }
 
 function startProactiveScheduler() {
-  const timer = setInterval(() => {
+  const timer = setInterval(async () => {
     if (!sseClients.size) return;
     const now = Date.now();
 
     for (const [userId, clients] of sseClients.entries()) {
       if (!clients.size) continue;
-      const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-      if (!user) continue;
+      try {
+        const user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
+        if (!user) continue;
 
-      const enabledPersonas = db
-        .prepare('SELECT * FROM personas WHERE user_id = ? AND proactive_enabled = 1')
-        .all(userId);
+        const enabledPersonas = await dbAll(
+          'SELECT * FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+          [userId]
+        );
 
-      for (const persona of enabledPersonas) {
-        if (!persona.next_proactive_at || persona.next_proactive_at === 0) {
-          const nextAt = computeNextProactiveAt(persona.proactive_frequency);
-          db.prepare('UPDATE personas SET next_proactive_at = ? WHERE id = ?').run(nextAt, persona.id);
-          continue;
+        for (const persona of enabledPersonas) {
+          const nextScheduled = Number(persona.next_proactive_at || 0);
+          if (!nextScheduled) {
+            const nextAt = computeNextProactiveAt(persona.proactive_frequency);
+            await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [nextAt, persona.id]);
+            continue;
+          }
+          if (now >= nextScheduled) {
+            triggerProactiveForPersona(user, persona).catch(() => {});
+            break;
+          }
         }
-        if (now >= persona.next_proactive_at) {
-          triggerProactiveForPersona(user, persona).catch(() => {});
-          break; // At most one check-in per tick per user so it never feels spammy
-        }
-      }
+      } catch {}
     }
   }, 10_000);
   timer.unref();
@@ -208,15 +222,13 @@ function parseCookies(req) {
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx > 0) {
-      const k = part.slice(0, idx).trim();
-      const v = part.slice(idx + 1).trim();
-      cookies[k] = decodeURIComponent(v);
+      cookies[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
     }
   }
   return cookies;
 }
 
-function readJsonBody(req, limitBytes = 4 * 1024 * 1024) {
+function readJsonBody(req, limitBytes = 6 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let raw = '';
     let size = 0;
@@ -240,23 +252,20 @@ function readJsonBody(req, limitBytes = 4 * 1024 * 1024) {
   });
 }
 
-function getAuthUser(req) {
+async function getAuthUser(req) {
   const cookies = parseCookies(req);
   const token = cookies.kt_session;
   if (!token) return null;
 
-  const session = db
-    .prepare('SELECT token, user_id, expires_at FROM sessions WHERE token = ?')
-    .get(token);
+  const session = await dbGet('SELECT token, user_id, expires_at FROM sessions WHERE token = ?', [token]);
   if (!session) return null;
 
-  if (session.expires_at < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  if (Number(session.expires_at) < Date.now()) {
+    await dbRun('DELETE FROM sessions WHERE token = ?', [token]);
     return null;
   }
 
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(session.user_id);
-  return user || null;
+  return await dbGet('SELECT * FROM users WHERE id = ?', [session.user_id]);
 }
 
 function serializeUser(user) {
@@ -282,11 +291,12 @@ function serializeUser(user) {
 
 function serializeMessage(row) {
   return {
-    id: row.id,
-    personaId: row.persona_id,
+    id: Number(row.id),
+    personaId: Number(row.persona_id),
     role: row.role,
     content: row.is_unsent ? '' : decryptText(row.content_enc),
     imageData: row.is_unsent ? '' : row.image_data || '',
+    audioData: row.is_unsent ? '' : row.audio_data || '',
     isUnsent: Boolean(row.is_unsent),
     createdAt: row.created_at,
   };
@@ -296,15 +306,13 @@ function createSessionCookie(token, maxAgeSeconds) {
   return `kt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
 }
 
-function createStarterPersona(userId, nickname) {
-  const result = db
-    .prepare(
-      `INSERT INTO personas (
-        user_id, name, relationship, self_pronoun, user_pronoun,
-        ending_particle, tone, emoji_level, reply_length, personality_notes, memories
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
+async function createStarterPersona(userId, nickname) {
+  const result = await dbRun(
+    `INSERT INTO personas (
+      user_id, name, relationship, self_pronoun, user_pronoun,
+      ending_particle, tone, emoji_level, reply_length, personality_notes, memories, next_proactive_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
       userId,
       'คุณยาย',
       'ยาย',
@@ -315,26 +323,31 @@ function createStarterPersona(userId, nickname) {
       'น้อยๆ น่ารัก',
       'สั้นกระชับเหมือนแชทจริง',
       'ใจเย็น ชอบถามไถ่ว่ากินข้าวหรือยัง เหนื่อยไหม คอยให้กำลังใจเสมอไม่เคยดุ',
-      'เคยทำกับข้าวอร่อยๆ ให้กิน และชอบนั่งคุยกันก่อนนอน'
-    );
+      'เคยทำกับข้าวอร่อยๆ ให้กิน และชอบนั่งคุยกันก่อนนอน',
+      computeNextProactiveAt('natural'),
+    ]
+  );
 
   const personaId = Number(result.lastInsertRowid);
   const welcomeMsg = `ว่าไง${nickname || 'หลาน'} คิดถึงยายเหรอ วันนี้เป็นยังไงบ้าง เหนื่อยไหม มาเล่าให้ยายฟังได้นะลูก`;
-  db.prepare(
-    'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)'
-  ).run(personaId, userId, 'assistant', encryptText(welcomeMsg));
+  await dbRun(
+    'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
+    [personaId, userId, 'assistant', encryptText(welcomeMsg)]
+  );
 }
 
 async function handleApi(req, res, urlObj) {
   const pathname = urlObj.pathname;
   const method = req.method;
 
-  // Health & Public Config (Q96 monitoring)
+  // Health & Public Config
   if (method === 'GET' && pathname === '/api/health') {
     const alerts = getApiAlerts();
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
+      version: '2.0.0',
+      dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
       model: DEFAULT_MODEL,
       uptimeSec: Math.round(process.uptime()),
       memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
@@ -354,11 +367,21 @@ async function handleApi(req, res, urlObj) {
         name: process.env.DONATE_NAME || 'ผู้พัฒนาแอป คิดถึง (KidTeung)',
         note:
           process.env.DONATE_NOTE ||
-          'แอปนี้เปิดให้ใช้งานฟรีสำหรับทุกคน ไม่มีการเก็บเงินค่าคุย หากคุณรู้สึกดีขึ้นและอยากร่วมสนับสนุนค่าเซิร์ฟเวอร์ สามารถบริจาคได้ตามกำลังศรัทธาครับ',
+          'แอปนี้เปิดให้ใช้งานฟรีสำหรับทุกคน ไม่มีการเก็บเงินค่าคุย หากคุณรู้สึกดีขึ้นและอยากร่วมสนับสนุนค่าเซิร์ฟเวอร์ สามารถสแกน QR พร้อมเพย์ด้านล่างได้ตามกำลังศรัทธาครับ',
         link: process.env.DONATE_LINK || '',
-        promptpay: process.env.DONATE_PROMPTPAY || '',
+        promptpay: (process.env.DONATE_PROMPTPAY || '').trim(),
       },
     });
+  }
+
+  // PromptPay QR Generator (v2.0)
+  if (method === 'GET' && pathname === '/api/donate/qr') {
+    const target = (process.env.DONATE_PROMPTPAY || '').trim();
+    if (!target) return sendJson(res, 200, { configured: false, dataUrl: null });
+    const amount = Number(urlObj.searchParams.get('amount') || 0);
+    const qr = await generatePromptPayQrDataUrl(target, amount);
+    if (!qr) return sendJson(res, 400, { error: 'รูปแบบเบอร์พร้อมเพย์ไม่ถูกต้อง' });
+    return sendJson(res, 200, { configured: true, amount, dataUrl: qr.dataUrl });
   }
 
   // Auth routes
@@ -375,27 +398,28 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 400, { error: 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษรครับ' });
     }
 
-    const exists = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    const exists = await dbGet('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [username]);
     if (exists) {
       return sendJson(res, 409, { error: 'ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองเปลี่ยนชื่ออื่นนะครับ' });
     }
 
     const pwHash = hashPassword(password);
-    const info = db
-      .prepare('INSERT INTO users (username, password_hash, nickname) VALUES (?, ?, ?)')
-      .run(username, pwHash, nickname);
+    const info = await dbRun(
+      'INSERT INTO users (username, password_hash, nickname) VALUES (?, ?, ?)',
+      [username, pwHash, nickname]
+    );
     const userId = Number(info.lastInsertRowid);
 
-    createStarterPersona(userId, nickname);
+    await createStarterPersona(userId, nickname);
 
     const token = generateToken();
-    db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(
+    await dbRun('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [
       token,
       userId,
-      Date.now() + SESSION_TTL_MS
-    );
+      Date.now() + SESSION_TTL_MS,
+    ]);
 
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
     return sendJson(
       res,
       201,
@@ -409,17 +433,17 @@ async function handleApi(req, res, urlObj) {
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
 
-    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+    const user = await dbGet('SELECT * FROM users WHERE LOWER(username) = LOWER(?)', [username]);
     if (!user || !verifyPassword(password, user.password_hash)) {
       return sendJson(res, 401, { error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้องครับ' });
     }
 
     const token = generateToken();
-    db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(
+    await dbRun('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [
       token,
       user.id,
-      Date.now() + SESSION_TTL_MS
-    );
+      Date.now() + SESSION_TTL_MS,
+    ]);
 
     return sendJson(
       res,
@@ -432,24 +456,22 @@ async function handleApi(req, res, urlObj) {
   if (method === 'POST' && pathname === '/api/auth/logout') {
     const cookies = parseCookies(req);
     if (cookies.kt_session) {
-      db.prepare('DELETE FROM sessions WHERE token = ?').run(cookies.kt_session);
+      await dbRun('DELETE FROM sessions WHERE token = ?', [cookies.kt_session]);
     }
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0) });
   }
 
   if (method === 'GET' && pathname === '/api/auth/me') {
-    const user = getAuthUser(req);
+    const user = await getAuthUser(req);
     if (!user) return sendJson(res, 200, { user: null });
     return sendJson(res, 200, { user: serializeUser(user) });
   }
 
   // Protected routes below
-  const user = getAuthUser(req);
-  if (!user) {
-    return sendJson(res, 401, { error: 'กรุณาเข้าสู่ระบบก่อนใช้งานครับ' });
-  }
+  const user = await getAuthUser(req);
+  if (!user) return sendJson(res, 401, { error: 'กรุณาเข้าสู่ระบบก่อนใช้งานครับ' });
 
-  // Real-time Server-Sent Events (SSE) for proactive messages & multi-tab sync
+  // SSE stream
   if (method === 'GET' && pathname === '/api/events') {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -461,16 +483,16 @@ async function handleApi(req, res, urlObj) {
     if (!sseClients.has(user.id)) sseClients.set(user.id, new Set());
     sseClients.get(user.id).add(res);
 
-    // Initialize next_proactive_at for any enabled persona that doesn't have one yet
-    const enabled = db
-      .prepare('SELECT id, proactive_frequency, next_proactive_at FROM personas WHERE user_id = ? AND proactive_enabled = 1')
-      .all(user.id);
+    const enabled = await dbAll(
+      'SELECT id, proactive_frequency, next_proactive_at FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+      [user.id]
+    );
     for (const p of enabled) {
-      if (!p.next_proactive_at) {
-        db.prepare('UPDATE personas SET next_proactive_at = ? WHERE id = ?').run(
+      if (!Number(p.next_proactive_at || 0)) {
+        await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
           computeNextProactiveAt(p.proactive_frequency),
-          p.id
-        );
+          p.id,
+        ]);
       }
     }
 
@@ -494,7 +516,7 @@ async function handleApi(req, res, urlObj) {
     return;
   }
 
-  // Update user profile & preferences (includes AI Engine & Age 18+ gate)
+  // Profile & preferences
   if (method === 'PATCH' && pathname === '/api/auth/profile') {
     const body = await readJsonBody(req);
     const nickname =
@@ -526,7 +548,7 @@ async function handleApi(req, res, urlObj) {
     if (body.birthYear !== undefined) {
       const yearNum = Number(body.birthYear);
       const currentYear = new Date().getFullYear();
-      const gregorianYear = yearNum > 2400 ? yearNum - 543 : yearNum; // Support Thai BE year too!
+      const gregorianYear = yearNum > 2400 ? yearNum - 543 : yearNum;
       if (!Number.isInteger(gregorianYear) || gregorianYear < 1900 || gregorianYear > currentYear) {
         return sendJson(res, 400, { error: 'กรุณากรอกปีเกิดให้ถูกต้อง (พ.ศ. หรือ ค.ศ.)' });
       }
@@ -550,62 +572,60 @@ async function handleApi(req, res, urlObj) {
       apiKeyEnc = cleanKey ? encryptText(cleanKey) : '';
     }
 
-    db.prepare(
+    await dbRun(
       `UPDATE users
        SET nickname = ?, birthday = ?, interests = ?, bio = ?, api_key_enc = ?,
            theme = ?, large_text = ?, sound_enabled = ?,
            ai_engine = ?, ollama_url = ?, ollama_model = ?,
            age_verified_18 = ?, allow_18_plus = ?
-       WHERE id = ?`
-    ).run(
-      nickname,
-      birthday,
-      interests,
-      bio,
-      apiKeyEnc,
-      theme,
-      largeText,
-      soundEnabled,
-      aiEngine,
-      ollamaUrl,
-      ollamaModel,
-      ageVerified18,
-      allow18Plus,
-      user.id
+       WHERE id = ?`,
+      [
+        nickname,
+        birthday,
+        interests,
+        bio,
+        apiKeyEnc,
+        theme,
+        largeText,
+        soundEnabled,
+        aiEngine,
+        ollamaUrl,
+        ollamaModel,
+        ageVerified18,
+        allow18Plus,
+        user.id,
+      ]
     );
 
-    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    const updated = await dbGet('SELECT * FROM users WHERE id = ?', [user.id]);
     return sendJson(res, 200, { user: serializeUser(updated) });
   }
 
-  // Report inappropriate message (Q78)
+  if (method === 'DELETE' && pathname === '/api/auth/account') {
+    await dbRun('DELETE FROM users WHERE id = ?', [user.id]);
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0) });
+  }
+
+  if (method === 'POST' && pathname === '/api/feedback') {
+    const body = await readJsonBody(req);
+    const message = String(body.message || '').trim().slice(0, 1000);
+    if (!message) return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อเสนอแนะก่อนส่งครับ' });
+    await dbRun('INSERT INTO feedbacks (user_id, message) VALUES (?, ?)', [user.id, message]);
+    return sendJson(res, 201, { ok: true });
+  }
+
   if (method === 'POST' && pathname === '/api/reports') {
     const body = await readJsonBody(req);
     const reason = String(body.reason || 'ข้อความไม่เหมาะสม').trim().slice(0, 400);
     const personaId = body.personaId ? Number(body.personaId) : null;
     const messageId = body.messageId ? Number(body.messageId) : null;
-    db.prepare(
-      'INSERT INTO reports (user_id, persona_id, message_id, reason) VALUES (?, ?, ?, ?)'
-    ).run(user.id, personaId, messageId, reason);
+    await dbRun(
+      'INSERT INTO reports (user_id, persona_id, message_id, reason) VALUES (?, ?, ?, ?)',
+      [user.id, personaId, messageId, reason]
+    );
     return sendJson(res, 201, { ok: true });
   }
 
-  // Delete account
-  if (method === 'DELETE' && pathname === '/api/auth/account') {
-    db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
-    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0) });
-  }
-
-  // Feedback
-  if (method === 'POST' && pathname === '/api/feedback') {
-    const body = await readJsonBody(req);
-    const message = String(body.message || '').trim().slice(0, 1000);
-    if (!message) return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อเสนอแนะก่อนส่งครับ' });
-    db.prepare('INSERT INTO feedbacks (user_id, message) VALUES (?, ?)').run(user.id, message);
-    return sendJson(res, 201, { ok: true });
-  }
-
-  // Analyze uploaded profile photo
   if (method === 'POST' && pathname === '/api/personas/analyze-photo') {
     const body = await readJsonBody(req);
     const personalKey = decryptText(user.api_key_enc);
@@ -624,29 +644,33 @@ async function handleApi(req, res, urlObj) {
 
   // Personas CRUD
   if (method === 'GET' && pathname === '/api/personas') {
-    const rows = db
-      .prepare('SELECT * FROM personas WHERE user_id = ? ORDER BY id DESC')
-      .all(user.id);
-
-    const personas = rows.map((p) => {
-      const lastMsg = db
-        .prepare(
-          'SELECT content_enc, is_unsent, created_at FROM messages WHERE persona_id = ? ORDER BY id DESC LIMIT 1'
-        )
-        .get(p.id);
-      return {
+    const rows = await dbAll('SELECT * FROM personas WHERE user_id = ? ORDER BY id DESC', [user.id]);
+    const personas = [];
+    for (const p of rows) {
+      const lastMsg = await dbGet(
+        'SELECT content_enc, image_data, audio_data, is_unsent, created_at FROM messages WHERE persona_id = ? ORDER BY id DESC LIMIT 1',
+        [p.id]
+      );
+      let preview = 'เริ่มคุยกันได้เลย';
+      if (lastMsg) {
+        if (lastMsg.is_unsent) preview = 'ยกเลิกข้อความแล้ว';
+        else {
+          const txt = decryptText(lastMsg.content_enc);
+          if (txt) preview = txt.slice(0, 50);
+          else if (lastMsg.audio_data) preview = 'ส่งข้อความเสียง';
+          else if (lastMsg.image_data) preview = 'ส่งรูปภาพ';
+        }
+      }
+      personas.push({
         ...p,
+        id: Number(p.id),
         proactive_enabled: Boolean(p.proactive_enabled),
         proactive_photo_enabled: Boolean(p.proactive_photo_enabled),
-        lastMessagePreview: lastMsg
-          ? lastMsg.is_unsent
-            ? 'ยกเลิกข้อความแล้ว'
-            : decryptText(lastMsg.content_enc).slice(0, 50)
-          : 'เริ่มคุยกันได้เลย',
+        voice_consent: Boolean(p.voice_consent),
+        lastMessagePreview: preview,
         lastMessageAt: lastMsg ? lastMsg.created_at : p.created_at,
-      };
-    });
-
+      });
+    }
     return sendJson(res, 200, { personas });
   }
 
@@ -659,16 +683,15 @@ async function handleApi(req, res, urlObj) {
       : 'natural';
     const proactiveOn = body.proactive_enabled === false ? 0 : 1;
 
-    const info = db
-      .prepare(
-        `INSERT INTO personas (
-          user_id, name, relationship, avatar_data, avatar_analysis,
-          self_pronoun, user_pronoun, ending_particle, tone, emoji_level,
-          reply_length, personality_notes, memories, proactive_enabled,
-          proactive_photo_enabled, proactive_frequency, next_proactive_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+    const info = await dbRun(
+      `INSERT INTO personas (
+        user_id, name, relationship, avatar_data, avatar_analysis,
+        self_pronoun, user_pronoun, ending_particle, tone, emoji_level,
+        reply_length, personality_notes, memories, proactive_enabled,
+        proactive_photo_enabled, proactive_frequency, next_proactive_at,
+        voice_sample_name, voice_sample_data, voice_consent, voice_preset
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         user.id,
         name,
         String(body.relationship || 'คนที่คิดถึง').trim().slice(0, 60),
@@ -685,19 +708,25 @@ async function handleApi(req, res, urlObj) {
         proactiveOn,
         body.proactive_photo_enabled ? 1 : 0,
         freq,
-        proactiveOn ? computeNextProactiveAt(freq) : 0
-      );
+        proactiveOn ? computeNextProactiveAt(freq) : 0,
+        String(body.voice_sample_name || '').trim().slice(0, 120),
+        String(body.voice_sample_data || '').slice(0, 2_500_000),
+        body.voice_consent ? 1 : 0,
+        String(body.voice_preset || 'Kore').trim().slice(0, 40),
+      ]
+    );
 
-    const persona = db.prepare('SELECT * FROM personas WHERE id = ?').get(info.lastInsertRowid);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ?', [info.lastInsertRowid]);
     return sendJson(res, 201, { persona });
   }
 
   const personaMatch = pathname.match(/^\/api\/personas\/(\d+)$/);
   if (personaMatch) {
     const personaId = Number(personaMatch[1]);
-    const persona = db
-      .prepare('SELECT * FROM personas WHERE id = ? AND user_id = ?')
-      .get(personaId, user.id);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
 
     if (method === 'PATCH') {
@@ -712,15 +741,15 @@ async function handleApi(req, res, urlObj) {
         ? body.proactive_frequency
         : persona.proactive_frequency || 'natural';
       const freqChanged = nextFreq !== (persona.proactive_frequency || 'natural');
-      const enabledTurnedOn = nextProactiveEnabled === 1 && persona.proactive_enabled === 0;
+      const enabledTurnedOn = nextProactiveEnabled === 1 && !persona.proactive_enabled;
       const nextAt =
         nextProactiveEnabled === 0
           ? 0
-          : freqChanged || enabledTurnedOn || !persona.next_proactive_at
+          : freqChanged || enabledTurnedOn || !Number(persona.next_proactive_at || 0)
             ? computeNextProactiveAt(nextFreq)
-            : persona.next_proactive_at;
+            : Number(persona.next_proactive_at);
 
-      db.prepare(
+      await dbRun(
         `UPDATE personas SET
           name = ?, relationship = ?, avatar_data = ?, avatar_analysis = ?,
           self_pronoun = ?, user_pronoun = ?, ending_particle = ?, tone = ?,
@@ -728,75 +757,110 @@ async function handleApi(req, res, urlObj) {
           proactive_enabled = ?, proactive_photo_enabled = ?,
           proactive_frequency = ?, next_proactive_at = ?,
           voice_sample_name = ?, voice_sample_data = ?, voice_consent = ?, voice_preset = ?
-         WHERE id = ? AND user_id = ?`
-      ).run(
-        String(body.name ?? persona.name).trim().slice(0, 60),
-        String(body.relationship ?? persona.relationship).trim().slice(0, 60),
-        String(body.avatar_data ?? persona.avatar_data).slice(0, 1_500_000),
-        String(body.avatar_analysis ?? persona.avatar_analysis).trim().slice(0, 500),
-        String(body.self_pronoun ?? persona.self_pronoun).trim().slice(0, 30),
-        String(body.user_pronoun ?? persona.user_pronoun).trim().slice(0, 30),
-        String(body.ending_particle ?? persona.ending_particle).trim().slice(0, 30),
-        String(body.tone ?? persona.tone).trim().slice(0, 150),
-        String(body.emoji_level ?? persona.emoji_level).trim().slice(0, 40),
-        String(body.reply_length ?? persona.reply_length).trim().slice(0, 60),
-        String(body.personality_notes ?? persona.personality_notes).trim().slice(0, 600),
-        String(body.memories ?? persona.memories).trim().slice(0, 800),
-        nextProactiveEnabled,
-        body.proactive_photo_enabled !== undefined
-          ? body.proactive_photo_enabled
-            ? 1
-            : 0
-          : persona.proactive_photo_enabled,
-        nextFreq,
-        nextAt,
-        String(body.voice_sample_name ?? persona.voice_sample_name ?? '').trim().slice(0, 120),
-        String(body.voice_sample_data ?? persona.voice_sample_data ?? '').slice(0, 2_500_000),
-        body.voice_consent !== undefined ? (body.voice_consent ? 1 : 0) : persona.voice_consent || 0,
-        String(body.voice_preset ?? persona.voice_preset ?? 'Kore').trim().slice(0, 40),
-        personaId,
-        user.id
+         WHERE id = ? AND user_id = ?`,
+        [
+          String(body.name ?? persona.name).trim().slice(0, 60),
+          String(body.relationship ?? persona.relationship).trim().slice(0, 60),
+          String(body.avatar_data ?? persona.avatar_data).slice(0, 1_500_000),
+          String(body.avatar_analysis ?? persona.avatar_analysis).trim().slice(0, 500),
+          String(body.self_pronoun ?? persona.self_pronoun).trim().slice(0, 30),
+          String(body.user_pronoun ?? persona.user_pronoun).trim().slice(0, 30),
+          String(body.ending_particle ?? persona.ending_particle).trim().slice(0, 30),
+          String(body.tone ?? persona.tone).trim().slice(0, 150),
+          String(body.emoji_level ?? persona.emoji_level).trim().slice(0, 40),
+          String(body.reply_length ?? persona.reply_length).trim().slice(0, 60),
+          String(body.personality_notes ?? persona.personality_notes).trim().slice(0, 600),
+          String(body.memories ?? persona.memories).trim().slice(0, 800),
+          nextProactiveEnabled,
+          body.proactive_photo_enabled !== undefined
+            ? body.proactive_photo_enabled
+              ? 1
+              : 0
+            : persona.proactive_photo_enabled,
+          nextFreq,
+          nextAt,
+          String(body.voice_sample_name ?? persona.voice_sample_name ?? '').trim().slice(0, 120),
+          String(body.voice_sample_data ?? persona.voice_sample_data ?? '').slice(0, 2_500_000),
+          body.voice_consent !== undefined ? (body.voice_consent ? 1 : 0) : persona.voice_consent || 0,
+          String(body.voice_preset ?? persona.voice_preset ?? 'Kore').trim().slice(0, 40),
+          personaId,
+          user.id,
+        ]
       );
 
-      const updated = db.prepare('SELECT * FROM personas WHERE id = ?').get(personaId);
+      const updated = await dbGet('SELECT * FROM personas WHERE id = ?', [personaId]);
       return sendJson(res, 200, { persona: updated });
     }
 
     if (method === 'DELETE') {
-      db.prepare('DELETE FROM personas WHERE id = ? AND user_id = ?').run(personaId, user.id);
+      await dbRun('DELETE FROM personas WHERE id = ? AND user_id = ?', [personaId, user.id]);
       return sendJson(res, 200, { ok: true });
     }
   }
 
-  // Messages routes
+  // Long-Term Memory Book endpoints (v2.0)
+  const memListMatch = pathname.match(/^\/api\/personas\/(\d+)\/memories$/);
+  if (memListMatch) {
+    const personaId = Number(memListMatch[1]);
+    const persona = await dbGet('SELECT id FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
+    if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
+
+    if (method === 'GET') {
+      const memories = await getPersonaMemoryFacts(personaId, user.id);
+      return sendJson(res, 200, { memories });
+    }
+    if (method === 'POST') {
+      const body = await readJsonBody(req);
+      const fact = String(body.fact || '').trim().slice(0, 200);
+      if (!fact) return sendJson(res, 400, { error: 'กรุณาพิมพ์ความทรงจำที่อยากให้จำครับ' });
+      const info = await dbRun(
+        'INSERT INTO persona_memories (persona_id, user_id, fact_enc) VALUES (?, ?, ?)',
+        [personaId, user.id, encryptText(fact)]
+      );
+      return sendJson(res, 201, {
+        memory: { id: Number(info.lastInsertRowid), fact, createdAt: new Date().toISOString() },
+      });
+    }
+  }
+
+  const memDelMatch = pathname.match(/^\/api\/personas\/(\d+)\/memories\/(\d+)$/);
+  if (method === 'DELETE' && memDelMatch) {
+    const personaId = Number(memDelMatch[1]);
+    const memId = Number(memDelMatch[2]);
+    await dbRun('DELETE FROM persona_memories WHERE id = ? AND persona_id = ? AND user_id = ?', [
+      memId,
+      personaId,
+      user.id,
+    ]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // Messages routes (supports text, image, audio Voice Note, multi-bubble AI replies & memory learning)
   const msgListMatch = pathname.match(/^\/api\/personas\/(\d+)\/messages$/);
   if (msgListMatch) {
     const personaId = Number(msgListMatch[1]);
-    const persona = db
-      .prepare('SELECT * FROM personas WHERE id = ? AND user_id = ?')
-      .get(personaId, user.id);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบห้องแชทนี้ครับ' });
 
     if (method === 'GET') {
       const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
-      const rows = db
-        .prepare('SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC')
-        .all(personaId, user.id);
-
+      const rows = await dbAll(
+        'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+        [personaId, user.id]
+      );
       let messages = rows.map(serializeMessage);
-      if (q) {
-        messages = messages.filter(
-          (m) => !m.isUnsent && m.content.toLowerCase().includes(q)
-        );
-      }
+      if (q) messages = messages.filter((m) => !m.isUnsent && m.content.toLowerCase().includes(q));
       return sendJson(res, 200, { messages });
     }
 
     if (method === 'DELETE') {
-      db.prepare('DELETE FROM messages WHERE persona_id = ? AND user_id = ?').run(
-        personaId,
-        user.id
-      );
+      await dbRun('DELETE FROM messages WHERE persona_id = ? AND user_id = ?', [personaId, user.id]);
       return sendJson(res, 200, { ok: true });
     }
 
@@ -804,23 +868,26 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       const content = String(body.content || '').trim();
       const imageData = String(body.imageData || '').slice(0, 1_800_000);
-      if (!content && !imageData) {
-        return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อความหรือแนบรูปภาพก่อนส่งครับ' });
+      const audioData = String(body.audioData || '').slice(0, 2_500_000);
+      if (!content && !imageData && !audioData) {
+        return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อความ แนบรูป หรืออัดเสียงก่อนส่งครับ' });
       }
 
-      const userInsert = db
-        .prepare(
-          'INSERT INTO messages (persona_id, user_id, role, content_enc, image_data) VALUES (?, ?, ?, ?, ?)'
-        )
-        .run(personaId, user.id, 'user', encryptText(content), imageData);
-      const userMsgRow = db
-        .prepare('SELECT * FROM messages WHERE id = ?')
-        .get(userInsert.lastInsertRowid);
+      const userInsert = await dbRun(
+        'INSERT INTO messages (persona_id, user_id, role, content_enc, image_data, audio_data) VALUES (?, ?, ?, ?, ?, ?)',
+        [personaId, user.id, 'user', encryptText(content), imageData, audioData]
+      );
+      const userMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [
+        userInsert.lastInsertRowid,
+      ]);
 
-      const historyRows = db
-        .prepare('SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC')
-        .all(personaId, user.id);
+      const historyRows = await dbAll(
+        'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+        [personaId, user.id]
+      );
       const historyMessages = historyRows.map(serializeMessage);
+      const memoryItems = await getPersonaMemoryFacts(personaId, user.id);
+      const memoryTexts = memoryItems.map((m) => m.fact);
 
       const personalKey = decryptText(user.api_key_enc);
       let aiResult;
@@ -830,6 +897,7 @@ async function handleApi(req, res, urlObj) {
           user,
           persona,
           historyMessages,
+          longTermMemories: memoryTexts,
         });
       } catch (err) {
         return sendJson(res, 502, {
@@ -838,47 +906,68 @@ async function handleApi(req, res, urlObj) {
         });
       }
 
-      const aiInsert = db
-        .prepare(
-          'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)'
-        )
-        .run(personaId, user.id, 'assistant', encryptText(aiResult.text));
-      const aiMsgRow = db
-        .prepare('SELECT * FROM messages WHERE id = ?')
-        .get(aiInsert.lastInsertRowid);
-
-      // Push back next random check-in so AI doesn't interrupt right after a live conversation
-      if (persona.proactive_enabled) {
-        db.prepare('UPDATE personas SET next_proactive_at = ? WHERE id = ?').run(
-          computeNextProactiveAt(persona.proactive_frequency),
-          personaId
+      const bubbles = aiResult.bubbles?.length ? aiResult.bubbles : [aiResult.text];
+      const serializedAiList = [];
+      for (const bubbleText of bubbles) {
+        const aiInsert = await dbRun(
+          'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
+          [personaId, user.id, 'assistant', encryptText(bubbleText)]
         );
+        const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [
+          aiInsert.lastInsertRowid,
+        ]);
+        serializedAiList.push(serializeMessage(aiMsgRow));
+      }
+
+      if (persona.proactive_enabled) {
+        await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
+          computeNextProactiveAt(persona.proactive_frequency),
+          personaId,
+        ]);
       }
 
       const serializedUser = serializeMessage(userMsgRow);
-      const serializedAi = serializeMessage(aiMsgRow);
 
-      // Multi-tab real-time sync (Q70)
+      // Background non-blocking long-term memory extraction
+      if (content) {
+        extractMemoryFact({
+          apiKey: personalKey,
+          userMessage: content,
+          existingMemories: memoryTexts,
+        })
+          .then(async (fact) => {
+            if (fact && !memoryTexts.includes(fact)) {
+              await dbRun(
+                'INSERT INTO persona_memories (persona_id, user_id, fact_enc) VALUES (?, ?, ?)',
+                [personaId, user.id, encryptText(fact)]
+              );
+            }
+          })
+          .catch(() => {});
+      }
+
       pushUserEvent(user.id, 'message_sync', {
         personaId,
-        messages: [serializedUser, serializedAi],
+        messages: [serializedUser, ...serializedAiList],
       });
 
       return sendJson(res, 201, {
         userMessage: serializedUser,
-        assistantMessage: serializedAi,
+        assistantMessage: serializedAiList[0],
+        assistantMessages: serializedAiList,
         usedDemo: aiResult.usedDemo,
       });
     }
   }
 
-  // Expressive TTS for Voice Calls (Phase 3)
+  // Expressive TTS
   const ttsMatch = pathname.match(/^\/api\/personas\/(\d+)\/tts$/);
   if (method === 'POST' && ttsMatch) {
     const personaId = Number(ttsMatch[1]);
-    const persona = db
-      .prepare('SELECT * FROM personas WHERE id = ? AND user_id = ?')
-      .get(personaId, user.id);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
 
     const body = await readJsonBody(req);
@@ -901,46 +990,51 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { audioDataUrl: null, fallbackBrowserTts: true });
   }
 
-  // Trigger a proactive check-in immediately (for testing / manual preview)
+  // Trigger proactive check-in immediately
   const proactiveNowMatch = pathname.match(/^\/api\/personas\/(\d+)\/proactive-now$/);
   if (method === 'POST' && proactiveNowMatch) {
     const personaId = Number(proactiveNowMatch[1]);
-    const persona = db
-      .prepare('SELECT * FROM personas WHERE id = ? AND user_id = ?')
-      .get(personaId, user.id);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
 
     const message = await triggerProactiveForPersona(user, persona, { bypassAntiSpam: true });
     return sendJson(res, 200, { ok: true, message });
   }
 
-  // Unsend message + AI in-character reaction (Q46)
+  // Unsend message + AI in-character reaction
   const unsendMatch = pathname.match(/^\/api\/personas\/(\d+)\/messages\/(\d+)\/unsend$/);
   if (method === 'POST' && unsendMatch) {
     const personaId = Number(unsendMatch[1]);
     const msgId = Number(unsendMatch[2]);
 
-    const persona = db
-      .prepare('SELECT * FROM personas WHERE id = ? AND user_id = ?')
-      .get(personaId, user.id);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบห้องแชทนี้ครับ' });
 
-    const msg = db
-      .prepare('SELECT * FROM messages WHERE id = ? AND persona_id = ? AND user_id = ?')
-      .get(msgId, personaId, user.id);
+    const msg = await dbGet(
+      'SELECT * FROM messages WHERE id = ? AND persona_id = ? AND user_id = ?',
+      [msgId, personaId, user.id]
+    );
     if (!msg) return sendJson(res, 404, { error: 'ไม่พบข้อความนี้ครับ' });
     if (msg.is_unsent) return sendJson(res, 200, { ok: true, reactionMessage: null });
 
     const originalText = decryptText(msg.content_enc);
-    db.prepare(
-      "UPDATE messages SET is_unsent = 1, unsent_original_enc = ?, content_enc = '' WHERE id = ?"
-    ).run(msg.content_enc, msgId);
+    await dbRun(
+      "UPDATE messages SET is_unsent = 1, unsent_original_enc = ?, content_enc = '', image_data = '', audio_data = '' WHERE id = ?",
+      [msg.content_enc, msgId]
+    );
 
     let reactionMessage = null;
     if (msg.role === 'user') {
-      const historyRows = db
-        .prepare('SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC')
-        .all(personaId, user.id);
+      const historyRows = await dbAll(
+        'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+        [personaId, user.id]
+      );
       const historyMessages = historyRows.map(serializeMessage);
       const personalKey = decryptText(user.api_key_enc);
 
@@ -952,18 +1046,15 @@ async function handleApi(req, res, urlObj) {
           historyMessages,
           unsentText: originalText,
         });
-        const aiInsert = db
-          .prepare(
-            'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)'
-          )
-          .run(personaId, user.id, 'assistant', encryptText(aiResult.text));
-        const aiMsgRow = db
-          .prepare('SELECT * FROM messages WHERE id = ?')
-          .get(aiInsert.lastInsertRowid);
+        const aiInsert = await dbRun(
+          'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
+          [personaId, user.id, 'assistant', encryptText(aiResult.text)]
+        );
+        const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [
+          aiInsert.lastInsertRowid,
+        ]);
         reactionMessage = serializeMessage(aiMsgRow);
-      } catch {
-        // Unsend still succeeds even if AI reaction fails
-      }
+      } catch {}
     }
 
     pushUserEvent(user.id, 'unsend_sync', {
@@ -982,7 +1073,6 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = urlObj.pathname;
 
-  // Explicitly ensure no /admin endpoint exists (Q66)
   if (pathname.toLowerCase().startsWith('/admin')) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Not Found');
@@ -990,6 +1080,7 @@ const server = http.createServer(async (req, res) => {
 
   if (pathname.startsWith('/api/')) {
     try {
+      await initDb();
       await handleApi(req, res, urlObj);
     } catch (err) {
       sendJson(res, 500, { error: err.message || 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' });
@@ -1014,10 +1105,21 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  startProactiveScheduler();
-  server.listen(PORT, () => {
-    console.log(`KidTeung (คิดถึง) running at http://localhost:${PORT}`);
-  });
+  initDb()
+    .then(() => {
+      startProactiveScheduler();
+      server.listen(PORT, () => {
+        console.log(
+          `KidTeung (คิดถึง) v2.0 running at http://localhost:${PORT} [${
+            isPostgres ? 'PostgreSQL Cloud' : 'SQLite Local'
+          }]`
+        );
+      });
+    })
+    .catch((err) => {
+      console.error('Database init failed:', err);
+      process.exit(1);
+    });
 }
 
 module.exports = { server };

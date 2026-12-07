@@ -6,12 +6,15 @@ const path = require('path');
 // Use an isolated temporary SQLite DB for tests
 const tmpDb = path.join(os.tmpdir(), `kidteung-test-${Date.now()}.db`);
 process.env.KIDTEUNG_DB_PATH = tmpDb;
-process.env.GEMINI_API_KEY = ''; // Test deterministically without consuming API quota
+process.env.DATABASE_URL = '';
+process.env.GEMINI_API_KEY = '';
+process.env.DONATE_PROMPTPAY = '0812345678';
 
 const { server } = require('../server');
-const { db } = require('../lib/db');
+const { initDb, dbGet, closeDb } = require('../lib/db');
 
 async function runTests() {
+  await initDb();
   await new Promise((resolve) => server.listen(0, resolve));
   const { port } = server.address();
   const base = `http://127.0.0.1:${port}`;
@@ -73,10 +76,11 @@ async function runTests() {
     assert.ok(sendRes.json.assistantMessage.content.length > 0);
 
     // Verify raw SQLite DB stores encrypted text (NOT plaintext!)
-    const rawRow = db
-      .prepare('SELECT content_enc FROM messages WHERE id = ?')
-      .get(sendRes.json.userMessage.id);
+    const rawRow = await dbGet('SELECT content_enc FROM messages WHERE id = ?', [
+      sendRes.json.userMessage.id,
+    ]);
     assert.ok(rawRow.content_enc && !rawRow.content_enc.includes('คิดถึงยาย'));
+    assert.ok(Array.isArray(sendRes.json.assistantMessages) && sendRes.json.assistantMessages.length >= 2);
 
     const searchRes = await req(
       'GET',
@@ -145,6 +149,30 @@ async function runTests() {
     assert.strictEqual(manifestRes.status, 200);
     assert.strictEqual(manifestRes.json.short_name, 'คิดถึง');
 
+    console.log('6.7. Testing v2.0 PromptPay QR, Memory Book & Voice Note...');
+    const qrRes = await req('GET', '/api/donate/qr?amount=50');
+    assert.strictEqual(qrRes.status, 200);
+    assert.strictEqual(qrRes.json.configured, true);
+    assert.ok(qrRes.json.dataUrl.startsWith('data:image/png;base64,'));
+
+    const memAdd = await req('POST', `/api/personas/${starterId}/memories`, {
+      fact: 'ฉันเลี้ยงแมวชื่อส้ม',
+    });
+    assert.strictEqual(memAdd.status, 201);
+    const memList = await req('GET', `/api/personas/${starterId}/memories`);
+    assert.strictEqual(memList.status, 200);
+    assert.ok(memList.json.memories.some((m) => m.fact === 'ฉันเลี้ยงแมวชื่อส้ม'));
+    const memDel = await req('DELETE', `/api/personas/${starterId}/memories/${memAdd.json.memory.id}`);
+    assert.strictEqual(memDel.status, 200);
+
+    const tinyAudio = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////';
+    const voiceMsgRes = await req('POST', `/api/personas/${starterId}/messages`, {
+      content: '',
+      audioData: tinyAudio,
+    });
+    assert.strictEqual(voiceMsgRes.status, 201);
+    assert.strictEqual(voiceMsgRes.json.userMessage.audioData, tinyAudio);
+
     console.log('7. Testing account deletion...');
     const delRes = await req('DELETE', '/api/auth/account');
     assert.strictEqual(delRes.status, 200);
@@ -153,7 +181,7 @@ async function runTests() {
   } finally {
     server.closeAllConnections?.();
     server.close();
-    db.close();
+    await closeDb();
     for (const suffix of ['', '-wal', '-shm']) {
       if (fs.existsSync(tmpDb + suffix)) fs.unlinkSync(tmpDb + suffix);
     }

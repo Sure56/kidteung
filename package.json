@@ -9,6 +9,8 @@
     "test": "node test/smoke.test.js"
   },
   "dependencies": {
-    "@google/genai": "^3.5.0"
+    "@google/genai": "^3.5.0",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4"
   }
 }

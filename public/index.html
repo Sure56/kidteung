@@ -143,7 +143,10 @@
       <p id="landingDisclaimer">
         AI สร้างขึ้นเพื่อเป็นพื้นที่ปลอดภัยและเยียวยาใจ นิสัยและคำพูดอาจไม่เหมือนคนจริง 100%
       </p>
-      <p class="footer-credit">สร้างด้วยความคิดถึง • เปิดให้ใช้งานฟรีสำหรับทุกคน สนับสนุนได้ตามความสมัครใจ</p>
+      <p class="footer-credit">
+        สร้างด้วยความคิดถึง • เปิดให้ใช้งานฟรีสำหรับทุกคน •
+        <button type="button" class="inline-link" id="openTermsLandingBtn">นโยบายความเป็นส่วนตัว & ข้อตกลง</button>
+      </p>
     </footer>
   </div>
 
@@ -212,6 +215,9 @@
           </div>
         </div>
         <div class="chat-header-right">
+          <button class="icon-btn" id="openMemoryBtn" title="สมุดความทรงจำระยะยาว" aria-label="สมุดความทรงจำ">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </button>
           <button class="icon-btn" id="startCallBtn" title="โทรคุยด้วยเสียง" aria-label="โทรด้วยเสียง">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           </button>
@@ -268,11 +274,19 @@
           <img id="composerPreviewImg" src="" alt="รูปที่แนบ" />
           <button type="button" class="icon-btn" id="removeAttachedPhotoBtn" title="ลบรูปที่แนบ">✕</button>
         </div>
+        <div id="recordingBar" class="recording-bar hidden">
+          <span class="rec-dot"></span>
+          <span id="recordingTimerText">กำลังอัดข้อความเสียง 0:00 — แตะปุ่มไมค์อีกครั้งเพื่อส่ง</span>
+          <button type="button" class="btn-subtle" id="cancelRecordingBtn" style="padding:4px 10px;font-size:12px;">ยกเลิก</button>
+        </div>
         <form class="chat-composer" id="messageForm">
           <label class="icon-btn attach-btn" title="ส่งรูปภาพ" aria-label="แนบรูปภาพ">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <input type="file" id="chatPhotoInput" accept="image/*" hidden />
           </label>
+          <button type="button" class="icon-btn attach-btn" id="voiceNoteBtn" title="อัดข้อความเสียง (Voice Note)" aria-label="อัดข้อความเสียง">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          </button>
           <textarea
             id="messageInput"
             rows="1"
@@ -536,7 +550,7 @@
     </div>
   </div>
 
-  <!-- ================= DONATE MODAL ================= -->
+  <!-- ================= DONATE MODAL (PROMPTPAY QR v2.0) ================= -->
   <div class="modal-overlay hidden" id="donateModal">
     <div class="modal-card">
       <div class="modal-head">
@@ -547,14 +561,66 @@
         <p id="donateNote" class="donate-note"></p>
         <div class="donate-box">
           <div><strong>ผู้รับการสนับสนุน:</strong> <span id="donateName"></span></div>
-          <div id="donatePromptPayWrap" class="hidden">
-            <strong>พร้อมเพย์ (PromptPay):</strong> <code id="donatePromptPay"></code>
+
+          <div id="donateQrSection" class="qr-section hidden">
+            <div class="amount-chips">
+              <button type="button" class="amount-chip active" data-amount="0">ตามศรัทธา</button>
+              <button type="button" class="amount-chip" data-amount="20">20 ฿</button>
+              <button type="button" class="amount-chip" data-amount="50">50 ฿</button>
+              <button type="button" class="amount-chip" data-amount="100">100 ฿</button>
+              <button type="button" class="amount-chip" data-amount="300">300 ฿</button>
+            </div>
+            <div class="qr-frame">
+              <img id="donateQrImg" src="" alt="PromptPay QR Code" />
+              <small id="donateQrCaption">สแกนผ่านแอปธนาคารทุกแห่ง (Thai QR PromptPay)</small>
+            </div>
+          </div>
+
+          <div id="donatePromptPayWrap" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div><strong>พร้อมเพย์:</strong> <code id="donatePromptPay"></code></div>
+            <button type="button" class="btn-ghost" id="copyPromptPayBtn" style="padding:5px 12px;font-size:12.5px;">คัดลอก</button>
           </div>
           <div id="donateLinkWrap" class="hidden">
-            <a id="donateLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary full-width">เปิดหน้าสนับสนุน</a>
+            <a id="donateLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary full-width">เปิดลิงก์สนับสนุน</a>
           </div>
-          <small class="help-text">แอปนี้เปิดให้คุยฟรีเสมอ ไม่มีการเก็บค่าคุยครับ</small>
+          <button type="button" class="btn-primary full-width" id="donateThanksBtn">ส่งกำลังใจให้ผู้พัฒนา 🤍</button>
+          <small class="help-text" style="text-align:center;">แอปนี้เปิดให้คุยฟรีเสมอ ไม่มีการเก็บค่าคุยครับ</small>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MEMORY BOOK MODAL (v2.0) ================= -->
+  <div class="modal-overlay hidden" id="memoryModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="memoryModalTitle">สมุดความทรงจำระยะยาว</h3>
+        <button class="icon-btn close-modal" data-close="memoryModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="help-text">AI จะค่อยๆ จดจำเรื่องสำคัญที่คุณเล่าเก็บไว้ที่นี่ (เข้ารหัสส่วนตัว) และคุณสามารถเพิ่มหรือลบความจำเองได้ตลอดเวลาครับ</p>
+        <form id="addMemoryForm" style="display:flex;gap:8px;">
+          <input type="text" id="newMemoryInput" placeholder="เช่น ฉันเลี้ยงแมวชื่อส้ม, ชอบกินแกงเขียวหวาน" style="flex:1;" />
+          <button type="submit" class="btn-primary" style="padding:8px 16px;">เพิ่ม</button>
+        </form>
+        <div id="memoryList" class="memory-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= PRIVACY & TERMS MODAL (v2.0) ================= -->
+  <div class="modal-overlay hidden" id="termsModal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>นโยบายความเป็นส่วนตัว & ข้อตกลงการใช้งาน</h3>
+        <button class="icon-btn close-modal" data-close="termsModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body" style="font-size:calc(14px * var(--font-scale));line-height:1.7;">
+        <p><strong>1. พื้นที่ปลอดภัยเพื่อเยียวยาใจ:</strong> แอป “คิดถึง” สร้างขึ้นเพื่อให้คุณได้ระบายความรู้สึกและพูดคุยกับบุคลิกจำลองของคนที่คิดถึง นิสัยและคำตอบของ AI อาจไม่เหมือนคนจริง 100% และไม่ใช่บริการทางการแพทย์หรือจิตเวช</p>
+        <p><strong>2. ความเป็นส่วนตัวและการเข้ารหัส:</strong> ข้อความแชท สมุดความทรงจำ และ API Key ส่วนตัวของคุณถูกเข้ารหัสด้วยมาตรฐาน AES-256-GCM ระบบไม่เปิดเผยแชทของคุณเป็นสาธารณะ และไม่นำบทสนทนาไปใช้ฝึกสอนโมเดล AI ต่อ</p>
+        <p><strong>3. สิทธิ์ในการควบคุมข้อมูล:</strong> คุณสามารถล้างประวัติแชท ลบความทรงจำ หรือลบบัญชีและข้อมูลทั้งหมดออกจากระบบอย่างถาวรได้ทุกเมื่อในเมนูโปรไฟล์</p>
+        <p><strong>4. การใช้งานเสียงและรูปภาพ:</strong> การอัปโหลดรูปโปรไฟล์หรือไฟล์เสียงต้นฉบับต้องใช้เพื่อการเยียวยาใจส่วนตัวเท่านั้น ห้ามนำไปแอบอ้างหรือละเมิดสิทธิ์ผู้อื่น</p>
+        <p><strong>5. ค่าบริการและการสนับสนุน:</strong> แอปนี้เปิดให้ใช้งานฟรี ไม่มีการบังคับจ่ายเงิน การบริจาคสนับสนุนเป็นไปตามความสมัครใจเท่านั้น</p>
       </div>
     </div>
   </div>
