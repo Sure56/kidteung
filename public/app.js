@@ -399,9 +399,8 @@ function openDonateModal() {
     if (appConfig.donate.promptpay) {
       document.getElementById('donatePromptPay').textContent = appConfig.donate.promptpay;
       document.getElementById('donatePromptPayWrap').classList.remove('hidden');
-      document.querySelectorAll('.amount-chip').forEach((c) => {
-        c.classList.toggle('active', c.dataset.amount === '0');
-      });
+      const amtInput = document.getElementById('donateAmountInput');
+      if (amtInput) amtInput.value = '';
       loadDonateQr(0);
     } else {
       document.getElementById('donatePromptPayWrap').classList.add('hidden');
@@ -1848,13 +1847,20 @@ function bindEvents() {
     showToast('ลบรายชื่อเรียบร้อยแล้ว');
   });
 
-  // v2.0 bindings: PromptPay QR, Memory Book, Voice Note, Terms
-  document.querySelectorAll('.amount-chip').forEach((chip) => {
-    chip.addEventListener('click', () => {
-      document.querySelectorAll('.amount-chip').forEach((c) => c.classList.remove('active'));
-      chip.classList.add('active');
-      loadDonateQr(Number(chip.dataset.amount || 0));
-    });
+  // v2.0 bindings: Custom-amount PromptPay QR, Memory Book, Voice Note, Terms
+  const triggerCustomQr = () => {
+    const raw = document.getElementById('donateAmountInput')?.value?.trim() || '';
+    const num = Number(raw);
+    if (raw && (!Number.isFinite(num) || num <= 0 || num > 100000)) {
+      return showToast('กรุณากรอกจำนวนเงินระหว่าง 1 – 100,000 บาทครับ');
+    }
+    loadDonateQr(raw ? num : 0);
+  };
+  document.getElementById('generateDonateQrBtn')?.addEventListener('click', triggerCustomQr);
+  let qrDebounce;
+  document.getElementById('donateAmountInput')?.addEventListener('input', () => {
+    clearTimeout(qrDebounce);
+    qrDebounce = setTimeout(triggerCustomQr, 450);
   });
 
   document.getElementById('copyPromptPayBtn')?.addEventListener('click', async () => {

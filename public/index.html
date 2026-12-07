@@ -603,12 +603,17 @@
           <div id="donateNameWrap" class="hidden"><strong>ผู้รับการสนับสนุน:</strong> <span id="donateName"></span></div>
 
           <div id="donateQrSection" class="qr-section hidden">
-            <div class="amount-chips">
-              <button type="button" class="amount-chip active" data-amount="0">ตามศรัทธา</button>
-              <button type="button" class="amount-chip" data-amount="20">20 ฿</button>
-              <button type="button" class="amount-chip" data-amount="50">50 ฿</button>
-              <button type="button" class="amount-chip" data-amount="100">100 ฿</button>
-              <button type="button" class="amount-chip" data-amount="300">300 ฿</button>
+            <div style="display:flex;gap:8px;width:100%;align-items:center;">
+              <input
+                type="number"
+                id="donateAmountInput"
+                min="1"
+                max="100000"
+                step="any"
+                placeholder="กรอกจำนวนเงินที่ต้องการ (บาท) หรือเว้นว่าง"
+                style="flex:1;"
+              />
+              <button type="button" class="btn-primary" id="generateDonateQrBtn" style="padding:9px 16px;flex-shrink:0;">สร้าง QR</button>
             </div>
             <div class="qr-frame">
               <img id="donateQrImg" src="" alt="PromptPay QR Code" />
