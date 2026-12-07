@@ -521,10 +521,18 @@
         <label class="form-label" for="profSoundStyle">สไตล์เสียงแจ้งเตือนข้อความ</label>
         <div style="display:flex;gap:8px;align-items:center;">
           <select id="profSoundStyle" style="flex:1;">
-            <option value="line">สไตล์ LINE (ตึ๊ง-ดึง ใสๆ)</option>
-            <option value="messenger">สไตล์ Messenger (ป๊อป-ติ๊ง เด้งๆ)</option>
+            <option value="messenger">สไตล์ Messenger (ป๊อป-ติ๊ง! เด้งใส)</option>
+            <option value="line">สไตล์ LINE (ตึ๊ง-ดึง! ชัดใส)</option>
+            <option value="custom">ไฟล์เสียงที่อัปโหลดเอง (MP3/WAV)</option>
           </select>
           <button type="button" class="btn-ghost" id="testSoundBtn" style="padding:8px 14px;flex-shrink:0;">ลองฟัง</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <label class="btn-subtle upload-btn" style="border:1px solid var(--border);font-size:12.5px;padding:5px 11px;">
+            อัปโหลดเสียงแจ้งเตือนเอง (.mp3/.wav)
+            <input type="file" id="customSoundFile" accept="audio/*" hidden />
+          </label>
+          <small class="help-text" id="customSoundStatus">ใช้เสียงสังเคราะห์มาตรฐาน</small>
         </div>
 
         <label class="form-label" for="profWallpaper">พื้นหลังห้องแชท (Wallpaper)</label>

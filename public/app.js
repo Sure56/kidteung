@@ -32,7 +32,8 @@ let localTheme = localStorage.getItem('kt_theme') || 'light';
 let localLargeText = localStorage.getItem('kt_large_text') === '1';
 let localWallpaper = localStorage.getItem('kt_wallpaper') || 'warm';
 let soundEnabled = localStorage.getItem('kt_sound') !== '0';
-let soundStyle = localStorage.getItem('kt_sound_style') || 'line';
+let soundStyle = localStorage.getItem('kt_sound_style') || 'messenger';
+let customSoundData = localStorage.getItem('kt_custom_sound') || '';
 
 // Incoming call & ringtone state (v3.0)
 let incomingCallData = null;
@@ -162,23 +163,30 @@ function playChime(type = 'receive', styleOverride = null) {
 
     if (type === 'send') {
       // Crisp Messenger/LINE bubble-pop when sending a message
-      playTone(ctx, { freq: 320, endFreq: 680, start: now, duration: 0.055, type: 'sine', volume: 0.07 });
-      playTone(ctx, { freq: 920, endFreq: 520, start: now + 0.01, duration: 0.035, type: 'triangle', volume: 0.03 });
+      playTone(ctx, { freq: 300, endFreq: 740, start: now, duration: 0.05, type: 'sine', volume: 0.08 });
+      playTone(ctx, { freq: 1100, endFreq: 620, start: now + 0.008, duration: 0.03, type: 'triangle', volume: 0.035 });
+      return;
+    }
+
+    if (style === 'custom' && customSoundData) {
+      const a = new Audio(customSoundData);
+      a.volume = 0.9;
+      a.play().catch(() => {});
       return;
     }
 
     if (style === 'messenger') {
-      // Messenger-inspired snappy "ba-ding!" pop + bright bell harmonic
-      playTone(ctx, { freq: 587.33, endFreq: 620, start: now, duration: 0.09, type: 'sine', volume: 0.11 });
-      playTone(ctx, { freq: 1174.66, start: now, duration: 0.06, type: 'triangle', volume: 0.035 });
-      playTone(ctx, { freq: 880, start: now + 0.075, duration: 0.24, type: 'sine', volume: 0.12 });
-      playTone(ctx, { freq: 1760, start: now + 0.075, duration: 0.16, type: 'sine', volume: 0.04 });
+      // Iconic Messenger-like snappy "Pop-Ding!" (quick pitch-up bubble pop + bright bell ping)
+      playTone(ctx, { freq: 440, endFreq: 880, start: now, duration: 0.048, type: 'sine', volume: 0.14 });
+      playTone(ctx, { freq: 1320, endFreq: 1760, start: now + 0.012, duration: 0.04, type: 'triangle', volume: 0.05 });
+      playTone(ctx, { freq: 1174.66, start: now + 0.058, duration: 0.19, type: 'sine', volume: 0.15 });
+      playTone(ctx, { freq: 2349.32, start: now + 0.058, duration: 0.11, type: 'sine', volume: 0.045 });
     } else {
-      // LINE-inspired cheerful crisp two-note "ตึ๊ง-ดึง!" marimba-bell
-      playTone(ctx, { freq: 987.77, start: now, duration: 0.11, type: 'triangle', volume: 0.1 });
-      playTone(ctx, { freq: 1975.53, start: now, duration: 0.07, type: 'sine', volume: 0.03 });
-      playTone(ctx, { freq: 1318.51, start: now + 0.085, duration: 0.22, type: 'triangle', volume: 0.11 });
-      playTone(ctx, { freq: 2637.02, start: now + 0.085, duration: 0.12, type: 'sine', volume: 0.03 });
+      // Iconic LINE-like crisp staccato two-note "ตึ๊ง-ดึง!" (bright xylophone/bell chime)
+      playTone(ctx, { freq: 1046.5, start: now, duration: 0.095, type: 'sine', volume: 0.14 });
+      playTone(ctx, { freq: 2093.0, start: now, duration: 0.06, type: 'triangle', volume: 0.05 });
+      playTone(ctx, { freq: 1567.98, start: now + 0.075, duration: 0.21, type: 'sine', volume: 0.15 });
+      playTone(ctx, { freq: 3135.96, start: now + 0.075, duration: 0.11, type: 'triangle', volume: 0.045 });
     }
   } catch {
     // Ignore browser autoplay restrictions
@@ -2033,6 +2041,27 @@ function bindEvents() {
       playChime('receive', selected);
     });
   }
+  document.getElementById('customSoundFile')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 400 * 1024) {
+      return showToast('กรุณาเลือกไฟล์เสียงแจ้งเตือนสั้นๆ ขนาดไม่เกิน 400 KB ครับ');
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      customSoundData = String(reader.result || '');
+      localStorage.setItem('kt_custom_sound', customSoundData);
+      soundStyle = 'custom';
+      localStorage.setItem('kt_sound_style', 'custom');
+      const sel = document.getElementById('profSoundStyle');
+      if (sel) sel.value = 'custom';
+      const st = document.getElementById('customSoundStatus');
+      if (st) st.textContent = `บันทึกเสียง: ${file.name}`;
+      playChime('receive', 'custom');
+      showToast('อัปโหลดเสียงแจ้งเตือนของคุณเรียบร้อยแล้วครับ');
+    };
+    reader.readAsDataURL(file);
+  });
   document.getElementById('profileForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const chosenSound = document.getElementById('profSoundStyle')?.value;

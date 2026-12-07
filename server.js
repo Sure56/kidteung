@@ -1400,13 +1400,26 @@ const server = http.createServer(async (req, res) => {
   res.end('Not Found');
 });
 
+function startKeepAlive() {
+  const publicUrl = (process.env.RENDER_EXTERNAL_URL || process.env.APP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!publicUrl) return;
+  const ping = () => {
+    fetch(`${publicUrl}/api/health`).catch(() => {});
+  };
+  // Poke own /api/health every 13 minutes to help keep free web service warm
+  const timer = setInterval(ping, 13 * 60 * 1000);
+  timer.unref();
+  console.log(`Keep-alive self-ping enabled for ${publicUrl}/api/health (every 13m)`);
+}
+
 if (require.main === module) {
   initDb()
     .then(() => {
       startProactiveScheduler();
+      startKeepAlive();
       server.listen(PORT, () => {
         console.log(
-          `KidTeung (คิดถึง) v2.0 running at http://localhost:${PORT} [${
+          `KidTeung (คิดถึง) v4.0 running at http://localhost:${PORT} [${
             isPostgres ? 'PostgreSQL Cloud' : 'SQLite Local'
           }]`
         );
