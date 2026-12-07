@@ -467,7 +467,7 @@ async function handleApi(req, res, urlObj) {
         'AI สร้างขึ้นเพื่อเป็นพื้นที่ปลอดภัยและเยียวยาใจ นิสัยและคำพูดอาจไม่เหมือนคนจริง 100% ข้อมูลแชทของคุณถูกเข้ารหัสและไม่นำไปใช้เทรนโมเดล AI',
       hasServerApiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()),
       donate: {
-        name: process.env.DONATE_NAME || 'ผู้พัฒนาแอป คิดถึง (KidTeung)',
+        name: (process.env.DONATE_NAME || '').trim(),
         note:
           process.env.DONATE_NOTE ||
           'แอปนี้เปิดให้ใช้งานฟรีสำหรับทุกคน ไม่มีการเก็บเงินค่าคุย หากคุณรู้สึกดีขึ้นและอยากร่วมสนับสนุนค่าเซิร์ฟเวอร์ สามารถสแกน QR พร้อมเพย์ด้านล่างได้ตามกำลังศรัทธาครับ',

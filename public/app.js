@@ -388,7 +388,13 @@ async function loadDonateQr(amount = 0) {
 
 function openDonateModal() {
   if (appConfig?.donate) {
-    document.getElementById('donateName').textContent = appConfig.donate.name;
+    const nameWrap = document.getElementById('donateNameWrap');
+    if (appConfig.donate.name) {
+      document.getElementById('donateName').textContent = appConfig.donate.name;
+      nameWrap?.classList.remove('hidden');
+    } else {
+      nameWrap?.classList.add('hidden');
+    }
     document.getElementById('donateNote').textContent = appConfig.donate.note;
     if (appConfig.donate.promptpay) {
       document.getElementById('donatePromptPay').textContent = appConfig.donate.promptpay;
