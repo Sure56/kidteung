@@ -1297,6 +1297,24 @@ button, input, textarea, select {
   50% { height: 22px; opacity: 1; }
 }
 
+.lang-select {
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  padding: 6px 10px !important;
+  font-size: 13px !important;
+  border-radius: 999px;
+}
+.supporter-card {
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .mobile-only { display: none; }
 
 @media (max-width: 860px) {

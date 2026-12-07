@@ -258,11 +258,51 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-function sendJson(res, status, data, extraHeaders = {}) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
+// ================= SECURITY: RATE LIMITING & HEADERS (v4.0) =================
+const rateBuckets = new Map(); // key -> { count, resetAt }
+
+function getClientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket?.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(key, maxReqs, windowMs) {
+  const now = Date.now();
+  let bucket = rateBuckets.get(key);
+  if (!bucket || now > bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + windowMs };
+    rateBuckets.set(key, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count <= maxReqs;
+}
+
+const rateCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [k, b] of rateBuckets.entries()) {
+    if (now > b.resetAt) rateBuckets.delete(k);
+  }
+}, 5 * 60 * 1000);
+rateCleanup.unref();
+
+function getSecurityHeaders(req) {
+  const isHttps =
+    req?.headers?.['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  return {
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
+    'Content-Security-Policy':
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'",
+    ...(isHttps ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
+  };
+}
+
+function sendJson(res, status, data, extraHeaders = {}, req = null) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    ...getSecurityHeaders(req),
     ...extraHeaders,
   });
   res.end(JSON.stringify(data));
@@ -338,6 +378,11 @@ function serializeUser(user) {
     ageVerified18: Boolean(user.age_verified_18),
     allow18Plus: Boolean(user.allow_18_plus),
     wallpaper: user.wallpaper || 'warm',
+    supporterTier: user.supporter_tier || 'free',
+    supporterUntil: Number(user.supporter_until || 0),
+    isSupporterActive:
+      user.supporter_tier === 'supporter' ||
+      (user.supporter_tier === 'trial' && Number(user.supporter_until || 0) > Date.now()),
     createdAt: user.created_at,
   };
 }
@@ -355,8 +400,12 @@ function serializeMessage(row) {
   };
 }
 
-function createSessionCookie(token, maxAgeSeconds) {
-  return `kt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+function createSessionCookie(token, maxAgeSeconds, req = null) {
+  const isHttps =
+    req?.headers?.['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  return `kt_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${
+    isHttps ? '; Secure' : ''
+  }`;
 }
 
 async function createStarterPersona(userId, nickname) {
@@ -399,7 +448,8 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '2.0.0',
+      version: '4.0.0',
+      securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
       model: DEFAULT_MODEL,
       uptimeSec: Math.round(process.uptime()),
@@ -437,8 +487,11 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { configured: true, amount, dataUrl: qr.dataUrl });
   }
 
-  // Auth routes
+  // Auth routes (with brute-force rate limiting!)
   if (method === 'POST' && pathname === '/api/auth/register') {
+    if (!checkRateLimit(`reg:${getClientIp(req)}`, 15, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'สมัครถี่เกินไป กรุณารอสักครู่แล้วลองใหม่ครับ' });
+    }
     const body = await readJsonBody(req);
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
@@ -482,6 +535,9 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === 'POST' && pathname === '/api/auth/login') {
+    if (!checkRateLimit(`login:${getClientIp(req)}`, 12, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'ลองเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่เพื่อความปลอดภัยครับ' });
+    }
     const body = await readJsonBody(req);
     const username = String(body.username || '').trim();
     const password = String(body.password || '');
@@ -683,6 +739,31 @@ async function handleApi(req, res, urlObj) {
       [user.id, personaId, messageId, reason]
     );
     return sendJson(res, 201, { ok: true });
+  }
+
+  // Supporter Realism Mode (Free 7-day trial or voluntary supporter activation)
+  if (method === 'POST' && pathname === '/api/supporter/start-trial') {
+    const until = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    await dbRun("UPDATE users SET supporter_tier = 'trial', supporter_until = ? WHERE id = ?", [
+      until,
+      user.id,
+    ]);
+    const updated = await dbGet('SELECT * FROM users WHERE id = ?', [user.id]);
+    return sendJson(res, 200, { user: serializeUser(updated) });
+  }
+
+  if (method === 'POST' && pathname === '/api/supporter/activate') {
+    const body = await readJsonBody(req);
+    const note = String(body.note || 'ร่วมสนับสนุนแอป คิดถึง').trim().slice(0, 300);
+    await dbRun("UPDATE users SET supporter_tier = 'supporter', supporter_until = 0 WHERE id = ?", [
+      user.id,
+    ]);
+    await dbRun('INSERT INTO feedbacks (user_id, message) VALUES (?, ?)', [
+      user.id,
+      `[SUPPORTER] ${note}`,
+    ]);
+    const updated = await dbGet('SELECT * FROM users WHERE id = ?', [user.id]);
+    return sendJson(res, 200, { user: serializeUser(updated) });
   }
 
   if (method === 'POST' && pathname === '/api/personas/analyze-photo') {
@@ -895,6 +976,9 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { memories });
     }
     if (method === 'POST') {
+      if (!checkRateLimit(`msg:${user.id}`, 45, 60 * 1000)) {
+        return sendJson(res, 429, { error: 'ส่งข้อความเร็วเกินไป กรุณารอสักครู่ครับ' });
+      }
       const body = await readJsonBody(req);
       const fact = String(body.fact || '').trim().slice(0, 200);
       if (!fact) return sendJson(res, 400, { error: 'กรุณาพิมพ์ความทรงจำที่อยากให้จำครับ' });
@@ -947,6 +1031,9 @@ async function handleApi(req, res, urlObj) {
     }
 
     if (method === 'POST') {
+      if (!checkRateLimit(`msg:${user.id}`, 45, 60 * 1000)) {
+        return sendJson(res, 429, { error: 'ส่งข้อความเร็วเกินไป กรุณารอสักครู่ครับ' });
+      }
       const body = await readJsonBody(req);
       const content = String(body.content || '').trim();
       const imageData = String(body.imageData || '').slice(0, 1_800_000);
@@ -1301,7 +1388,10 @@ const server = http.createServer(async (req, res) => {
     const filePath = path.join(PUBLIC_DIR, safePath);
     if (filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        ...getSecurityHeaders(req),
+      });
       return fs.createReadStream(filePath).pipe(res);
     }
   }

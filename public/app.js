@@ -1870,6 +1870,47 @@ function bindEvents() {
     if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
   });
 
+  // v4.0 Global i18n & Supporter Realism bindings
+  if (window.KidTeungI18n) {
+    window.KidTeungI18n.applyLanguage(window.KidTeungI18n.detectDefaultLang());
+    document.querySelectorAll('.lang-select').forEach((sel) => {
+      sel.addEventListener('change', (e) => window.KidTeungI18n.applyLanguage(e.target.value));
+    });
+  }
+
+  document.getElementById('startTrialBtn')?.addEventListener('click', async () => {
+    if (!currentUser) {
+      closeModal('donateModal');
+      return openAuthModal('register');
+    }
+    try {
+      const data = await api('/api/supporter/start-trial', { method: 'POST' });
+      currentUser = data.user;
+      closeModal('donateModal');
+      showToast('เปิดทดลองโหมดความสมจริงขั้นสูงฟรี 7 วันเรียบร้อยครับ 🤍');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  document.getElementById('activateSupporterBtn')?.addEventListener('click', async () => {
+    if (!currentUser) {
+      closeModal('donateModal');
+      return openAuthModal('register');
+    }
+    try {
+      const data = await api('/api/supporter/activate', {
+        method: 'POST',
+        body: JSON.stringify({ note: 'ยืนยันการสนับสนุนผ่านหน้าต่างโดเนท' }),
+      });
+      currentUser = data.user;
+      closeModal('donateModal');
+      showToast('ขอบคุณมากครับ! ปลดล็อกโหมดความสมจริงขั้นสูงให้บัญชีของคุณแล้ว 🤍');
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
   // v3.0 bindings: Incoming calls, test voice, album, wallpapers, mood chips
   document.getElementById('openAlbumBtn')?.addEventListener('click', openAlbumModal);
   document.getElementById('acceptIncomingBtn')?.addEventListener('click', acceptIncomingCall);

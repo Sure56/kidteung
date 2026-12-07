@@ -35,6 +35,13 @@
       </a>
 
       <nav class="nav-actions">
+        <select class="lang-select btn-subtle" id="landingLangSelect" aria-label="Language">
+          <option value="th">🇹🇭 ไทย</option>
+          <option value="en">🌐 English</option>
+          <option value="ja">🇯🇵 日本語</option>
+          <option value="ko">🇰🇷 한국어</option>
+          <option value="zh">🇨🇳 中文</option>
+        </select>
         <button class="btn-subtle" id="landingThemeBtn" title="สลับโหมดมืด/สว่าง">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <span>โหมดมืด</span>
@@ -608,7 +615,14 @@
           <div id="donateLinkWrap" class="hidden">
             <a id="donateLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary full-width">เปิดลิงก์สนับสนุน</a>
           </div>
-          <button type="button" class="btn-primary full-width" id="donateThanksBtn">ส่งกำลังใจให้ผู้พัฒนา 🤍</button>
+          <div class="supporter-card">
+            <strong id="supporterCardTitle">โหมดความสมจริงขั้นสูง (Supporter Realism)</strong>
+            <p id="supporterCardDesc" class="help-text">คุยฟรีไม่จำกัดตลอดไป • สนับสนุนตามศรัทธาเพื่อปลดล็อก AI ฉลาดขึ้น + ความจำลึก 35 รายการ</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+              <button type="button" class="btn-ghost" id="startTrialBtn" style="flex:1;padding:8px 12px;font-size:13px;">ทดลองโหมดความสมจริงฟรี 7 วัน</button>
+              <button type="button" class="btn-primary" id="activateSupporterBtn" style="flex:1;padding:8px 12px;font-size:13px;">โอนแล้ว • ปลดล็อกสิทธิ์</button>
+            </div>
+          </div>
           <small class="help-text" style="text-align:center;">แอปนี้เปิดให้คุยฟรีเสมอ ไม่มีการเก็บค่าคุยครับ</small>
         </div>
       </div>
@@ -746,6 +760,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

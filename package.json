@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "admin": "node tools/admin-local.js",
-    "test": "node test/smoke.test.js"
+    "test": "node test/smoke.test.js && node test/security.test.js",
+    "test:security": "node test/security.test.js"
   },
   "dependencies": {
     "@google/genai": "^3.5.0",
