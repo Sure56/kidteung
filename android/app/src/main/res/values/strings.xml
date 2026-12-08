@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">คิดถึง</string>
+    <string name="title_activity_main">คิดถึง</string>
+    <string name="package_name">com.kidteung.app</string>
+    <string name="custom_url_scheme">com.kidteung.app</string>
+</resources>

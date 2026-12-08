@@ -1,0 +1,16 @@
+{
+  "appId": "com.kidteung.app",
+  "appName": "คิดถึง",
+  "webDir": "public",
+  "server": {
+    "url": "https://kidteung-chat.onrender.com",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#faf7f2"
+  }
+}
