@@ -1108,6 +1108,24 @@ async function handleApi(req, res, urlObj) {
       const memoryTexts = memoryItems.map((m) => m.fact);
 
       const personalKey = decryptText(user.api_key_enc);
+
+      // If user asked for a photo, prepare it first so the AI knows it actually sent a photo!
+      let replyPhotoData = '';
+      if (content && detectPhotoRequest(content)) {
+        const reqPhoto = await generateRequestedPhoto({
+          apiKey: personalKey,
+          userRequest: content,
+          persona,
+        });
+        replyPhotoData = reqPhoto.imageData || '';
+        if (replyPhotoData) {
+          historyMessages.push({
+            role: 'user',
+            content: '[หมายเหตุระบบ: คุณได้แนบรูปถ่ายที่ผู้ใช้ขอส่งไปพร้อมข้อความนี้แล้ว ให้พูดคุยถึงรูปนี้อย่างเป็นธรรมชาติ เหมือนคุณเพิ่งถ่ายส่งให้ดู ห้ามบอกว่าส่งรูปไม่เป็นหรือส่งไม่ได้]',
+          });
+        }
+      }
+
       let aiResult;
       try {
         aiResult = await generateChatReply({
@@ -1125,16 +1143,6 @@ async function handleApi(req, res, urlObj) {
       }
 
       const bubbles = aiResult.bubbles?.length ? aiResult.bubbles : [aiResult.text];
-      let replyPhotoData = '';
-      if (content && detectPhotoRequest(content)) {
-        const reqPhoto = await generateRequestedPhoto({
-          apiKey: personalKey,
-          userRequest: content,
-          persona,
-        });
-        replyPhotoData = reqPhoto.imageData || '';
-      }
-
       const serializedAiList = [];
       for (let i = 0; i < bubbles.length; i++) {
         const bubbleText = bubbles[i];
