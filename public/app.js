@@ -20,12 +20,13 @@ let recordingTimer = null;
 let recordingSec = 0;
 let recordingCanceled = false;
 
-// Voice call state
+// Voice call state (strictly separate from text chat!)
 let callActive = false;
 let callTimerInterval = null;
 let callSeconds = 0;
 let speechRecognition = null;
 let currentCallAudio = null;
+let callSessionHistory = [];
 
 // Local preferences before login
 let localTheme = localStorage.getItem('kt_theme') || 'light';
@@ -1343,13 +1344,11 @@ async function acceptIncomingCall() {
   try {
     const res = await api(`/api/personas/${target.personaId}/call-greeting`, { method: 'POST' });
     if (!callActive) return;
-    if (res.assistantMessage) {
-      if (!currentMessages.some((m) => m.id === res.assistantMessage.id)) {
-        currentMessages.push(res.assistantMessage);
-        renderMessages();
-      }
-      transcriptEl.textContent = `${target.personaName}: "${res.assistantMessage.content}"`;
-      await playCallAudio(res.audioDataUrl, res.assistantMessage.content);
+    const greetText = res.reply || res.assistantMessage?.content || '';
+    if (greetText) {
+      callSessionHistory.push({ role: 'assistant', content: greetText });
+      transcriptEl.textContent = `${target.personaName}: "${greetText}"`;
+      await playCallAudio(res.audioDataUrl, greetText);
     }
   } catch (err) {
     if (callActive) statusEl.textContent = `รับสายแล้ว กดปุ่มไมค์พูดได้เลยครับ`;
@@ -1423,6 +1422,7 @@ function startVoiceCall({ isIncoming = false } = {}) {
   unlockCallAudio();
   callActive = true;
   callSeconds = 0;
+  callSessionHistory = [];
   document.getElementById('callTimer').textContent = '00:00';
   document.getElementById('callPersonaName').textContent = p.name;
   renderAvatar(document.getElementById('callAvatar'), p);
@@ -1477,23 +1477,17 @@ async function handleVoiceTurn(spokenText) {
   statusEl.textContent = `${p.name} กำลังตอบ...`;
 
   try {
-    // Ultra-fast single-round-trip voice call endpoint!
+    // Ultra-fast single-round-trip voice call endpoint (keeps spoken turns out of text chat!)
     const data = await api(`/api/personas/${p.id}/call-turn`, {
       method: 'POST',
-      body: JSON.stringify({ text: spokenText }),
+      body: JSON.stringify({ text: spokenText, callHistory: callSessionHistory }),
     });
     if (!callActive) return;
 
-    if (activePersonaId === p.id) {
-      if (data.userMessage && !currentMessages.some((m) => m.id === data.userMessage.id)) {
-        currentMessages.push(data.userMessage);
-      }
-      if (data.assistantMessage && !currentMessages.some((m) => m.id === data.assistantMessage.id)) {
-        currentMessages.push(data.assistantMessage);
-      }
-      renderMessages();
-    }
-    const reply = data.assistantMessage?.content || '';
+    const reply = data.reply || data.assistantMessage?.content || '';
+    callSessionHistory.push({ role: 'user', content: spokenText });
+    if (reply) callSessionHistory.push({ role: 'assistant', content: reply });
+
     transcriptEl.textContent = `${p.name}: "${reply}"`;
     await playCallAudio(data.audioDataUrl, reply);
 

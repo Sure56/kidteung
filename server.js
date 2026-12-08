@@ -1175,7 +1175,7 @@ async function handleApi(req, res, urlObj) {
     }
   }
 
-  // Ultra-fast single-round-trip Voice Call turn (v3.0)
+  // Ultra-fast single-round-trip Voice Call turn (v5.7: strictly separate from text chat!)
   const callTurnMatch = pathname.match(/^\/api\/personas\/(\d+)\/call-turn$/);
   if (method === 'POST' && callTurnMatch) {
     const personaId = Number(callTurnMatch[1]);
@@ -1189,19 +1189,15 @@ async function handleApi(req, res, urlObj) {
     const spokenText = String(body.text || '').trim();
     if (!spokenText) return sendJson(res, 400, { error: 'ไม่ได้รับข้อความเสียง' });
 
-    const userInsert = await dbRun(
-      'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
-      [personaId, user.id, 'user', encryptText(spokenText)]
-    );
-    const userMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [
-      userInsert.lastInsertRowid,
-    ]);
+    // Use in-call session history only (does NOT write spoken turns into chat messages table)
+    const callHistory = Array.isArray(body.callHistory)
+      ? body.callHistory
+          .slice(-10)
+          .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content)
+          .map((m) => ({ role: m.role, content: String(m.content).slice(0, 400) }))
+      : [];
+    callHistory.push({ role: 'user', content: spokenText });
 
-    const historyRows = await dbAll(
-      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 10',
-      [personaId, user.id]
-    );
-    const historyMessages = historyRows.reverse().map(serializeMessage);
     const memoryTexts = (await getPersonaMemoryFacts(personaId, user.id)).map((m) => m.fact);
     const personalKey = decryptText(user.api_key_enc);
 
@@ -1209,25 +1205,19 @@ async function handleApi(req, res, urlObj) {
       apiKey: personalKey,
       user,
       persona,
-      historyMessages,
+      historyMessages: callHistory,
       longTermMemories: memoryTexts,
     });
 
-    const aiInsert = await dbRun(
-      'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
-      [personaId, user.id, 'assistant', encryptText(voiceResult.text)]
-    );
-    const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [aiInsert.lastInsertRowid]);
-
     return sendJson(res, 200, {
-      userMessage: serializeMessage(userMsgRow),
-      assistantMessage: serializeMessage(aiMsgRow),
+      reply: voiceResult.text,
+      assistantMessage: { role: 'assistant', content: voiceResult.text },
       audioDataUrl: voiceResult.audioDataUrl,
       fallbackBrowserTts: !voiceResult.audioDataUrl,
     });
   }
 
-  // Opening greeting when user accepts an AI Incoming Call (v3.0)
+  // Opening greeting when user accepts an AI Incoming Call (separate from text chat!)
   const callGreetMatch = pathname.match(/^\/api\/personas\/(\d+)\/call-greeting$/);
   if (method === 'POST' && callGreetMatch) {
     const personaId = Number(callGreetMatch[1]);
@@ -1238,7 +1228,7 @@ async function handleApi(req, res, urlObj) {
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
 
     const historyRows = await dbAll(
-      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 8',
+      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 6',
       [personaId, user.id]
     );
     const personalKey = decryptText(user.api_key_enc);
@@ -1249,14 +1239,9 @@ async function handleApi(req, res, urlObj) {
       historyMessages: historyRows.reverse().map(serializeMessage),
     });
 
-    const aiInsert = await dbRun(
-      'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
-      [personaId, user.id, 'assistant', encryptText(greeting.text)]
-    );
-    const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [aiInsert.lastInsertRowid]);
-
     return sendJson(res, 200, {
-      assistantMessage: serializeMessage(aiMsgRow),
+      reply: greeting.text,
+      assistantMessage: { role: 'assistant', content: greeting.text },
       audioDataUrl: greeting.audioDataUrl,
       fallbackBrowserTts: !greeting.audioDataUrl,
     });

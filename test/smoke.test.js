@@ -202,7 +202,7 @@ async function runTests() {
 
     const reactRes = await req(
       'POST',
-      `/api/personas/${starterId}/messages/${callTurnRes.json.assistantMessage.id}/react`,
+      `/api/personas/${starterId}/messages/${voiceMsgRes.json.assistantMessage.id}/react`,
       { hearted: true, starred: true }
     );
     assert.strictEqual(reactRes.status, 200);
