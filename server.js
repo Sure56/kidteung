@@ -33,6 +33,7 @@ const {
   synthesizeSpeech,
   generateFastVoiceReply,
   generateIncomingCallGreeting,
+  generateSkyLetterReply,
   extractMemoryFact,
   getApiAlerts,
   DEFAULT_MODEL,
@@ -395,6 +396,8 @@ function serializeMessage(row) {
     content: row.is_unsent ? '' : decryptText(row.content_enc),
     imageData: row.is_unsent ? '' : row.image_data || '',
     audioData: row.is_unsent ? '' : row.audio_data || '',
+    hearted: Boolean(row.hearted),
+    starred: Boolean(row.starred),
     isUnsent: Boolean(row.is_unsent),
     createdAt: row.created_at,
   };
@@ -448,7 +451,7 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '4.0.0',
+      version: '5.0.0',
       securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
       model: DEFAULT_MODEL,
@@ -485,6 +488,42 @@ async function handleApi(req, res, urlObj) {
     const qr = await generatePromptPayQrDataUrl(target, amount);
     if (!qr) return sendJson(res, 400, { error: 'รูปแบบเบอร์พร้อมเพย์ไม่ถูกต้อง' });
     return sendJson(res, 200, { configured: true, amount, dataUrl: qr.dataUrl });
+  }
+
+  // Zero-friction Guest Try on Landing Page (up to 5 messages without registering, rate-limited)
+  if (method === 'POST' && pathname === '/api/guest/chat') {
+    if (!checkRateLimit(`guest:${getClientIp(req)}`, 8, 60 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'ทดลองคุยครบโควต้าแล้วครับ สมัครสมาชิกฟรีเพื่อคุยต่อได้ไม่จำกัดเลยครับ' });
+    }
+    const body = await readJsonBody(req);
+    const text = String(body.message || '').trim().slice(0, 300);
+    if (!text) return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อความก่อนส่งครับ' });
+
+    const guestUser = { nickname: 'หลาน', username: 'guest', ai_engine: 'gemini' };
+    const guestPersona = {
+      name: 'คุณยาย',
+      relationship: 'ยาย',
+      self_pronoun: 'ยาย',
+      user_pronoun: 'หลาน',
+      ending_particle: 'นะลูก',
+      tone: 'อบอุ่น ใจดี เป็นห่วงเป็นใย คอยรับฟังเสมอ',
+      emoji_level: 'น้อยๆ น่ารัก',
+      reply_length: 'สั้นกระชับเหมือนแชทจริง',
+      personality_notes: 'ใจเย็น ชอบถามไถ่ว่ากินข้าวหรือยัง เหนื่อยไหม คอยให้กำลังใจเสมอ',
+    };
+    try {
+      const result = await generateChatReply({
+        apiKey: '',
+        user: guestUser,
+        persona: guestPersona,
+        historyMessages: [{ role: 'user', content: text }],
+      });
+      return sendJson(res, 200, { reply: result.bubbles?.[0] || result.text });
+    } catch {
+      return sendJson(res, 200, {
+        reply: 'ยายรับฟังอยู่นะลูก เหนื่อยก็พักหน่อยนะ สมัครฟรีเข้ามาคุยกับยายต่อได้ตลอดเลยนะ',
+      });
+    }
   }
 
   // Auth routes (with brute-force rate limiting!)
@@ -830,11 +869,11 @@ async function handleApi(req, res, urlObj) {
       `INSERT INTO personas (
         user_id, name, relationship, avatar_data, avatar_analysis,
         self_pronoun, user_pronoun, ending_particle, tone, emoji_level,
-        reply_length, personality_notes, memories, proactive_enabled,
-        proactive_photo_enabled, proactive_frequency, next_proactive_at,
+        reply_length, personality_notes, memories, style_samples, important_dates, character_category,
+        proactive_enabled, proactive_photo_enabled, proactive_frequency, next_proactive_at,
         proactive_call_enabled, next_call_at,
         voice_sample_name, voice_sample_data, voice_consent, voice_preset
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         user.id,
         name,
@@ -849,6 +888,9 @@ async function handleApi(req, res, urlObj) {
         String(body.reply_length || 'สั้นกระชับเหมือนแชทจริง').trim().slice(0, 60),
         String(body.personality_notes || '').trim().slice(0, 600),
         String(body.memories || '').trim().slice(0, 800),
+        String(body.style_samples || '').trim().slice(0, 600),
+        String(body.important_dates || '').trim().slice(0, 300),
+        String(body.character_category || 'loved_one').trim().slice(0, 40),
         proactiveOn,
         body.proactive_photo_enabled ? 1 : 0,
         freq,
@@ -914,6 +956,7 @@ async function handleApi(req, res, urlObj) {
           name = ?, relationship = ?, avatar_data = ?, avatar_analysis = ?,
           self_pronoun = ?, user_pronoun = ?, ending_particle = ?, tone = ?,
           emoji_level = ?, reply_length = ?, personality_notes = ?, memories = ?,
+          style_samples = ?, important_dates = ?, character_category = ?,
           proactive_enabled = ?, proactive_photo_enabled = ?,
           proactive_frequency = ?, next_proactive_at = ?,
           proactive_call_enabled = ?, next_call_at = ?,
@@ -932,6 +975,9 @@ async function handleApi(req, res, urlObj) {
           String(body.reply_length ?? persona.reply_length).trim().slice(0, 60),
           String(body.personality_notes ?? persona.personality_notes).trim().slice(0, 600),
           String(body.memories ?? persona.memories).trim().slice(0, 800),
+          String(body.style_samples ?? persona.style_samples ?? '').trim().slice(0, 600),
+          String(body.important_dates ?? persona.important_dates ?? '').trim().slice(0, 300),
+          String(body.character_category ?? persona.character_category ?? 'loved_one').trim().slice(0, 40),
           nextProactiveEnabled,
           body.proactive_photo_enabled !== undefined
             ? body.proactive_photo_enabled
@@ -1233,6 +1279,63 @@ async function handleApi(req, res, urlObj) {
       avatarData: persona.avatar_data || '',
     });
     return sendJson(res, 200, { ok: true });
+  }
+
+  // Heart ❤️ & Star ⭐ message reactions (v5.0)
+  const reactMatch = pathname.match(/^\/api\/personas\/(\d+)\/messages\/(\d+)\/react$/);
+  if (method === 'POST' && reactMatch) {
+    const personaId = Number(reactMatch[1]);
+    const msgId = Number(reactMatch[2]);
+    const msg = await dbGet(
+      'SELECT id, hearted, starred FROM messages WHERE id = ? AND persona_id = ? AND user_id = ?',
+      [msgId, personaId, user.id]
+    );
+    if (!msg) return sendJson(res, 404, { error: 'ไม่พบข้อความนี้ครับ' });
+
+    const body = await readJsonBody(req);
+    const nextHearted = body.hearted !== undefined ? (body.hearted ? 1 : 0) : msg.hearted ? 1 : 0;
+    const nextStarred = body.starred !== undefined ? (body.starred ? 1 : 0) : msg.starred ? 1 : 0;
+    await dbRun('UPDATE messages SET hearted = ?, starred = ? WHERE id = ?', [
+      nextHearted,
+      nextStarred,
+      msgId,
+    ]);
+    return sendJson(res, 200, { ok: true, hearted: Boolean(nextHearted), starred: Boolean(nextStarred) });
+  }
+
+  // Starred Quotes Gallery (v5.0)
+  const starredMatch = pathname.match(/^\/api\/personas\/(\d+)\/starred$/);
+  if (method === 'GET' && starredMatch) {
+    const personaId = Number(starredMatch[1]);
+    const rows = await dbAll(
+      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? AND is_unsent = 0 AND starred = 1 ORDER BY id DESC LIMIT 50',
+      [personaId, user.id]
+    );
+    return sendJson(res, 200, { quotes: rows.map(serializeMessage) });
+  }
+
+  // Sky Mailbox — heartfelt letter to loved one (v5.0)
+  const skyLetterMatch = pathname.match(/^\/api\/personas\/(\d+)\/sky-letter$/);
+  if (method === 'POST' && skyLetterMatch) {
+    const personaId = Number(skyLetterMatch[1]);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
+    if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
+
+    const body = await readJsonBody(req);
+    const letterText = String(body.letter || '').trim();
+    if (!letterText) return sendJson(res, 400, { error: 'กรุณาเขียนข้อความในจดหมายก่อนส่งครับ' });
+
+    const personalKey = decryptText(user.api_key_enc);
+    const reply = await generateSkyLetterReply({
+      apiKey: personalKey,
+      user,
+      persona,
+      letterText,
+    });
+    return sendJson(res, 200, { reply: reply.text, personaName: persona.name });
   }
 
   // Photo Album Gallery (v3.0)

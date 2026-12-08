@@ -195,6 +195,30 @@ async function runTests() {
     assert.strictEqual(wpRes.status, 200);
     assert.strictEqual(wpRes.json.user.wallpaper, 'sunset');
 
+    console.log('6.9. Testing v5.0 Guest Try, Heart/Star Reactions, Starred Quotes & Sky Mailbox...');
+    const guestRes = await req('POST', '/api/guest/chat', { message: 'สวัสดีครับยาย' });
+    assert.strictEqual(guestRes.status, 200);
+    assert.ok(guestRes.json.reply && guestRes.json.reply.length > 0);
+
+    const reactRes = await req(
+      'POST',
+      `/api/personas/${starterId}/messages/${callTurnRes.json.assistantMessage.id}/react`,
+      { hearted: true, starred: true }
+    );
+    assert.strictEqual(reactRes.status, 200);
+    assert.strictEqual(reactRes.json.hearted, true);
+    assert.strictEqual(reactRes.json.starred, true);
+
+    const starredRes = await req('GET', `/api/personas/${starterId}/starred`);
+    assert.strictEqual(starredRes.status, 200);
+    assert.ok(starredRes.json.quotes.length >= 1);
+
+    const letterRes = await req('POST', `/api/personas/${starterId}/sky-letter`, {
+      letter: 'คิดถึงยายมากเลยครับวันนี้',
+    });
+    assert.strictEqual(letterRes.status, 200);
+    assert.ok(letterRes.json.reply && letterRes.json.reply.length > 0);
+
     console.log('7. Testing account deletion...');
     const delRes = await req('DELETE', '/api/auth/account');
     assert.strictEqual(delRes.status, 200);

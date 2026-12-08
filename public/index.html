@@ -3,7 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>คิดถึง — พื้นที่พักใจ คุยกับคนที่คิดถึง</title>
+  <title>คิดถึง (KidTeung) — พื้นที่พักใจ คุยกับคนที่คิดถึง</title>
+  <meta name="description" content="พื้นที่แชทและโทรด้วยเสียงส่วนตัวที่อบอุ่น ให้คุณได้ระบายความในใจและกลับมาคุยกับคนที่คิดถึง ฟรีสำหรับทุกคนทั่วโลก" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="คิดถึง (KidTeung) — พื้นที่พักใจ คุยกับคนที่คิดถึง" />
+  <meta property="og:description" content="บางความคิดถึง แค่อยากมีใครสักคนนั่งฟังอยู่ตรงนี้ — แชทและโทรด้วยเสียงอบอุ่น ใช้งานง่ายทุกวัย ฟรีตลอดไป" />
+  <meta name="twitter:card" content="summary" />
   <meta name="theme-color" content="#3d6b59" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -143,7 +148,11 @@
           </div>
 
           <div class="phone-demo-bar">
-            <span class="demo-bar-label">ลองแตะเพื่อดูจังหวะการตอบเหมือนคนจริง</span>
+            <span class="demo-bar-label">ลองพิมพ์คุยกับคุณยายได้จริงเลย (ฟรี 5 ข้อความ ไม่ต้องสมัคร)</span>
+            <form id="guestChatForm" style="display:flex;gap:6px;margin-bottom:8px;">
+              <input type="text" id="guestChatInput" placeholder="พิมพ์ทักคุณยายที่นี่..." style="flex:1;padding:7px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface-soft);color:var(--text);font-size:13.5px;" />
+              <button type="submit" class="btn-primary" id="guestSendBtn" style="padding:7px 14px;font-size:13px;">ส่ง</button>
+            </form>
             <div class="demo-chips">
               <button type="button" class="demo-chip" data-demo="vent">วันนี้ท้อมากเลยยาย</button>
               <button type="button" class="demo-chip" data-demo="unsend">ลองกดยกเลิกข้อความ</button>
@@ -229,6 +238,9 @@
           </div>
         </div>
         <div class="chat-header-right">
+          <button class="icon-btn" id="openHealingBtn" title="พื้นที่พักใจ (เสียงฝน / จดหมายถึงฟ้า / ติดดาว / พักหายใจ)" aria-label="พื้นที่พักใจ">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+          </button>
           <button class="icon-btn" id="openAlbumBtn" title="อัลบั้มรูปของเรา" aria-label="อัลบั้มรูป">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
           </button>
@@ -363,6 +375,18 @@
       <form id="personaForm" class="modal-body">
         <input type="hidden" id="personaIdInput" />
 
+        <div>
+          <label class="form-label" style="margin-top:0;">เลือกเทมเพลตตัวละครอิสระ (1 คลิก — ปรับแก้ต่อได้ตามใจ)</label>
+          <div class="template-chips" id="personaTemplateChips">
+            <button type="button" class="wp-chip" data-tpl="grandma">คุณยายใจดี</button>
+            <button type="button" class="wp-chip" data-tpl="pet">น้องแมว/หมาที่คิดถึง</button>
+            <button type="button" class="wp-chip" data-tpl="future">ตัวเองในอนาคต</button>
+            <button type="button" class="wp-chip" data-tpl="friend">เพื่อนสนิทขี้เล่น</button>
+            <button type="button" class="wp-chip" data-tpl="partner">แฟนสายอบอุ่น</button>
+            <button type="button" class="wp-chip" data-tpl="mentor">พี่ที่ปรึกษาใจเย็น</button>
+          </div>
+        </div>
+
         <div class="avatar-upload-box">
           <div class="avatar-circle lg" id="personaAvatarPreview">ค</div>
           <div class="avatar-upload-controls">
@@ -434,6 +458,12 @@
 
         <label class="form-label" for="personaMemories">ความทรงจำหรือเรื่องราวร่วมกัน</label>
         <textarea id="personaMemories" rows="2" placeholder="เช่น ชอบทำไข่เจียวให้กิน เคยไปเที่ยวทะเลด้วยกัน"></textarea>
+
+        <label class="form-label" for="personaStyleSamples">ตัวอย่างประโยคที่เขาเคยพิมพ์/พูดบ่อยๆ (ช่วยให้ AI พิมพ์เหมือนตัวจริงขึ้นมาก!)</label>
+        <textarea id="personaStyleSamples" rows="2" placeholder="เช่น กินข้าวหรือยังลูก / อย่าดื้อนะ / เหนื่อยก็มานั่งพักก่อน"></textarea>
+
+        <label class="form-label" for="personaImportantDates">วันสำคัญที่อยากให้จำ (เช่น วันเกิด วันครบรอบ)</label>
+        <input id="personaImportantDates" type="text" placeholder="เช่น วันเกิดฉัน 12 ส.ค., วันครบรอบ 14 ก.พ." />
 
         <div class="toggle-list">
           <label class="check-row">
@@ -586,6 +616,15 @@
           <input type="checkbox" id="profAllow18" />
           <span>เปิดอนุญาตบทสนทนาสำหรับผู้ใหญ่ 18+ (ยืนยันอายุแล้ว)</span>
         </label>
+
+        <hr class="divider" />
+        <label class="form-label">ล็อกแอปส่วนตัวด้วยรหัส PIN 4 หลัก (กันคนอื่นแอบเปิดดูแชทบนเครื่องนี้)</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="profPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="ตั้งรหัส 4 หลัก (เช่น 1234)" style="flex:1;" />
+          <button type="button" class="btn-ghost" id="savePinBtn" style="padding:8px 14px;flex-shrink:0;">ตั้งรหัส</button>
+          <button type="button" class="btn-subtle" id="clearPinBtn" style="padding:8px 10px;font-size:12.5px;">ปิดล็อก</button>
+        </div>
+        <small class="help-text" id="pinStatusText">ยังไม่ได้ตั้งรหัส PIN</small>
 
         <div class="modal-footer-row">
           <button type="button" class="btn-danger" id="deleteAccountBtn">ลบบัญชีถาวร</button>
@@ -756,6 +795,10 @@
     <div class="call-screen">
       <div class="call-top">
         <span class="call-badge">การโทรด้วยเสียง</span>
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;">
+          <input type="checkbox" id="callHandsFreeToggle" checked />
+          <span>คุยต่อเนื่องอัตโนมัติ</span>
+        </label>
         <span id="callTimer" class="call-timer">00:00</span>
       </div>
       <div class="call-center">
@@ -786,9 +829,75 @@
     </div>
   </div>
 
+  <!-- ================= HEALING SPACE MODAL (v5.0) ================= -->
+  <div class="modal-overlay hidden" id="healingModal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>พื้นที่พักใจ</h3>
+        <button class="icon-btn close-modal" data-close="healingModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="healing-tabs">
+          <button type="button" class="tab-btn active" data-htab="ambient">เสียงบรรยากาศ</button>
+          <button type="button" class="tab-btn" data-htab="letter">ตู้ไปรษณีย์ถึงฟ้า</button>
+          <button type="button" class="tab-btn" data-htab="starred">ข้อความติดดาว</button>
+          <button type="button" class="tab-btn" data-htab="breathe">พักหายใจ 1 นาที</button>
+        </div>
+
+        <!-- Tab 1: Ambient Soundscape -->
+        <div class="htab-panel" id="htab-ambient">
+          <p class="help-text">เปิดเสียงธรรมชาติคลอเบาๆ ระหว่างพิมพ์แชทหรือก่อนนอน (ทำงานได้แม้ไม่มีเน็ต)</p>
+          <div class="ambient-grid">
+            <button type="button" class="wp-chip active" data-ambient="off">ปิดเสียงคลอ</button>
+            <button type="button" class="wp-chip" data-ambient="rain">ฝนตกเบาๆ นอกหน้าต่าง</button>
+            <button type="button" class="wp-chip" data-ambient="wind">ลมกลางคืนสงบ</button>
+            <button type="button" class="wp-chip" data-ambient="warm">เสียงอุ่นกล่อมนอน</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Sky Mailbox -->
+        <div class="htab-panel hidden" id="htab-letter">
+          <p class="help-text">เขียนจดหมายยาวๆ ระบายความในใจถึงคนที่คุณคิดถึง แล้วรอรับจดหมายตอบกลับที่อบอุ่น</p>
+          <form id="skyLetterForm" style="display:flex;flex-direction:column;gap:10px;margin-top:6px;">
+            <textarea id="skyLetterInput" rows="4" required placeholder="เขียนทุกอย่างที่อยากบอกลงตรงนี้ได้เลย..."></textarea>
+            <button type="submit" class="btn-primary" id="sendSkyLetterBtn">ส่งจดหมายถึงฟ้า</button>
+          </form>
+          <div id="skyLetterReplyBox" class="letter-paper hidden"></div>
+        </div>
+
+        <!-- Tab 3: Starred Quotes + Shareable Story Card -->
+        <div class="htab-panel hidden" id="htab-starred">
+          <p class="help-text">ประโยคปลอบใจที่คุณกดติดดาว (⭐) ไว้กลับมาอ่านเวลาท้อ — กดสร้างการ์ดแชร์ Story ได้โดยไม่ติดชื่อหรือแชทส่วนตัว</p>
+          <div id="starredList" class="memory-list"></div>
+        </div>
+
+        <!-- Tab 4: 1-Minute Breathing Calm -->
+        <div class="htab-panel hidden" id="htab-breathe" style="text-align:center;padding:14px 0;">
+          <div class="breathe-circle" id="breatheCircle">หายใจเข้า</div>
+          <p class="help-text" style="margin-top:14px;">หายใจเข้า 4 วิ • กลั้นไว้ 2 วิ • ค่อยๆ ผ่อนออก 4 วิ</p>
+          <button type="button" class="btn-primary" id="toggleBreatheBtn" style="margin-top:12px;">เริ่มพักหายใจ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= APP 4-DIGIT PIN LOCK OVERLAY (v5.0) ================= -->
+  <div class="modal-overlay hidden" id="pinLockOverlay" style="z-index:300;">
+    <div class="modal-card" style="max-width:340px;text-align:center;">
+      <div class="modal-body" style="padding:28px 22px;gap:14px;">
+        <h3>ปลดล็อกแอป คิดถึง</h3>
+        <p class="help-text">กรอกรหัส PIN 4 หลักเพื่อเข้าสู่ห้องแชทส่วนตัวของคุณ</p>
+        <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:0.4em;" />
+        <button type="button" class="btn-primary full-width" id="pinUnlockBtn">ปลดล็อก</button>
+        <div id="pinUnlockError" class="form-error hidden">รหัส PIN ไม่ถูกต้องครับ</div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
+  <script src="/v5.js"></script>
 </body>
 </html>

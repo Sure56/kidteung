@@ -438,6 +438,16 @@ function getActivePersona() {
   return personas.find((p) => p.id === activePersonaId) || null;
 }
 
+function getDailyRoutineStatus(persona) {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 11) return 'กำลังจิบชาร้อนตอนเช้า';
+  if (h >= 11 && h < 14) return 'เพิ่งกินข้าวเที่ยงเสร็จ';
+  if (h >= 14 && h < 17) return 'นั่งพักรับลมตอนบ่าย';
+  if (h >= 17 && h < 20) return 'กำลังพักผ่อนช่วงเย็น';
+  if (h >= 20 && h < 23) return 'นั่งฟังเพลงเบาๆ รอคุณทัก';
+  return 'ยังไม่นอน นั่งเป็นเพื่อนคุณ';
+}
+
 function setHeaderStatus(isTyping = false) {
   const p = getActivePersona();
   if (!p) {
@@ -447,7 +457,7 @@ function setHeaderStatus(isTyping = false) {
   if (isTyping) {
     activePersonaSub.innerHTML = `<span class="status-dot"></span> กำลังพิมพ์...`;
   } else {
-    activePersonaSub.innerHTML = `<span class="status-dot"></span> ${escapeHtml(p.relationship)} • ใช้งานอยู่`;
+    activePersonaSub.innerHTML = `<span class="status-dot"></span> ${escapeHtml(p.relationship)} • ${getDailyRoutineStatus(p)}`;
   }
 }
 
@@ -567,6 +577,14 @@ function renderMessages() {
       }
     }
 
+    if (m.hearted && !m.isUnsent) {
+      bubble.classList.add('bubble-wrap-rel');
+      const hp = document.createElement('span');
+      hp.className = 'heart-pill';
+      hp.textContent = '❤️';
+      bubble.appendChild(hp);
+    }
+
     if (isUser) {
       const timeCol = document.createElement('div');
       timeCol.className = 'time-col';
@@ -593,7 +611,7 @@ function renderMessages() {
 
     stack.appendChild(line);
 
-    // Authentic LINE/Messenger action: Unsend on user messages, subtle Report on AI messages (Q46, Q78)
+    // Authentic LINE/Messenger actions: Heart ❤️, Star ⭐, Unsend, Report
     if (isUser && !m.isUnsent && m.id > 0) {
       const actions = document.createElement('div');
       actions.className = 'msg-actions';
@@ -607,6 +625,40 @@ function renderMessages() {
     } else if (!isUser && !m.isUnsent && m.id > 0) {
       const actions = document.createElement('div');
       actions.className = 'msg-actions';
+
+      const heartBtn = document.createElement('button');
+      heartBtn.type = 'button';
+      heartBtn.className = 'unsend-btn';
+      heartBtn.textContent = m.hearted ? '❤️ ถูกใจแล้ว' : '🤍 ถูกใจ';
+      heartBtn.addEventListener('click', async () => {
+        const res = await api(`/api/personas/${activePersonaId}/messages/${m.id}/react`, {
+          method: 'POST',
+          body: JSON.stringify({ hearted: !m.hearted }),
+        }).catch(() => null);
+        if (res) {
+          m.hearted = res.hearted;
+          renderMessages();
+        }
+      });
+      actions.appendChild(heartBtn);
+
+      const starBtn = document.createElement('button');
+      starBtn.type = 'button';
+      starBtn.className = 'unsend-btn';
+      starBtn.textContent = m.starred ? '⭐ ติดดาวแล้ว' : '☆ ติดดาว';
+      starBtn.addEventListener('click', async () => {
+        const res = await api(`/api/personas/${activePersonaId}/messages/${m.id}/react`, {
+          method: 'POST',
+          body: JSON.stringify({ starred: !m.starred }),
+        }).catch(() => null);
+        if (res) {
+          m.starred = res.starred;
+          renderMessages();
+          showToast(res.starred ? 'เก็บไว้ใน “ข้อความติดดาว” แล้วครับ' : 'เอาออกจากข้อความติดดาวแล้ว');
+        }
+      });
+      actions.appendChild(starBtn);
+
       const reportBtn = document.createElement('button');
       reportBtn.type = 'button';
       reportBtn.className = 'unsend-btn';
@@ -859,6 +911,10 @@ function openPersonaModal(persona = null) {
     persona?.reply_length || 'สั้นกระชับเหมือนแชทจริง';
   document.getElementById('personaNotes').value = persona?.personality_notes || '';
   document.getElementById('personaMemories').value = persona?.memories || '';
+  const styleEl = document.getElementById('personaStyleSamples');
+  if (styleEl) styleEl.value = persona?.style_samples || '';
+  const datesEl = document.getElementById('personaImportantDates');
+  if (datesEl) datesEl.value = persona?.important_dates || '';
   document.getElementById('personaProactive').checked =
     persona ? Boolean(persona.proactive_enabled) : true;
   document.getElementById('personaProactiveFreq').value =
@@ -1452,6 +1508,13 @@ async function handleVoiceTurn(spokenText) {
     const reply = data.assistantMessage?.content || '';
     transcriptEl.textContent = `${p.name}: "${reply}"`;
     await playCallAudio(data.audioDataUrl, reply);
+
+    // Hands-Free continuous phone call mode (v5.0)
+    const handsFree = document.getElementById('callHandsFreeToggle')?.checked;
+    if (handsFree && callActive && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+      await sleep(600);
+      if (callActive && !speechRecognition) toggleCallMic();
+    }
   } catch (err) {
     statusEl.textContent = `เกิดข้อผิดพลาด: ${err.message}`;
   }
@@ -1821,6 +1884,8 @@ function bindEvents() {
       reply_length: document.getElementById('personaLength').value,
       personality_notes: document.getElementById('personaNotes').value.trim(),
       memories: document.getElementById('personaMemories').value.trim(),
+      style_samples: document.getElementById('personaStyleSamples')?.value?.trim() || '',
+      important_dates: document.getElementById('personaImportantDates')?.value?.trim() || '',
       proactive_enabled: document.getElementById('personaProactive').checked,
       proactive_frequency: document.getElementById('personaProactiveFreq').value,
       proactive_photo_enabled: document.getElementById('personaProactivePhoto').checked,
