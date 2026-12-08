@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kidteung-static-v700';
+const CACHE_NAME = 'kidteung-static-v701';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
