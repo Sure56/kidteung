@@ -1832,3 +1832,27 @@ button, input, textarea, select {
     padding: 8px;
   }
 }
+
+/* v7.0 Collapsible Advanced Settings (keeps normal UI 100% free of scary API jargon) */
+.advanced-box {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: var(--surface-soft);
+}
+.advanced-box summary {
+  cursor: pointer;
+  font-size: calc(13px * var(--font-scale));
+  color: var(--muted);
+  font-weight: 500;
+  list-style: none;
+}
+.advanced-box summary::-webkit-details-marker {
+  display: none;
+}
+.advanced-box summary::before {
+  content: "▸ ";
+}
+.advanced-box[open] summary::before {
+  content: "▾ ";
+}

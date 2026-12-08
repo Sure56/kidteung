@@ -213,7 +213,7 @@
       <div class="sidebar-bottom">
         <button class="sidebar-link" id="openProfileBtn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          <span>โปรไฟล์ & ตั้งค่า API</span>
+          <span>โปรไฟล์ & ตั้งค่า</span>
         </button>
         <div class="sidebar-bottom-row">
           <button class="sidebar-mini" id="sidebarInstallBtn">ลงมือถือ</button>
@@ -384,14 +384,16 @@
         <input type="hidden" id="personaIdInput" />
 
         <div>
-          <label class="form-label" style="margin-top:0;">เลือกเทมเพลตตัวละครอิสระ (1 คลิก — ปรับแก้ต่อได้ตามใจ)</label>
+          <label class="form-label" style="margin-top:0;">เลือกตัวละครพร้อมคุยใน 1 คลิก (พร้อมโลกส่วนตัว & สัตว์เลี้ยง — ปรับแก้ต่อได้ตามใจ)</label>
           <div class="template-chips" id="personaTemplateChips">
             <button type="button" class="wp-chip" data-tpl="grandma">คุณยายใจดี</button>
-            <button type="button" class="wp-chip" data-tpl="pet">น้องแมว/หมาที่คิดถึง</button>
-            <button type="button" class="wp-chip" data-tpl="future">ตัวเองในอนาคต</button>
-            <button type="button" class="wp-chip" data-tpl="friend">เพื่อนสนิทขี้เล่น</button>
-            <button type="button" class="wp-chip" data-tpl="partner">แฟนสายอบอุ่น</button>
-            <button type="button" class="wp-chip" data-tpl="mentor">พี่ที่ปรึกษาใจเย็น</button>
+            <button type="button" class="wp-chip" data-tpl="grandpa">คุณตาอบอุ่น</button>
+            <button type="button" class="wp-chip" data-tpl="mom">คุณแม่ห่วงใย</button>
+            <button type="button" class="wp-chip" data-tpl="girlfriend">แฟนสาว AI (น้องมิลค์)</button>
+            <button type="button" class="wp-chip" data-tpl="boyfriend">แฟนหนุ่ม AI (พี่ภีม)</button>
+            <button type="button" class="wp-chip" data-tpl="friend">เพื่อนสนิท (ไอ้ต้า)</button>
+            <button type="button" class="wp-chip" data-tpl="sister">พี่สาวใจดี</button>
+            <button type="button" class="wp-chip" data-tpl="pet">น้องหมา/แมวพูดได้</button>
           </div>
         </div>
 
@@ -560,12 +562,6 @@
 
         <hr class="divider" />
 
-        <label class="form-label" for="profApiKey">Google Gemini API Key ส่วนตัว (ไม่บังคับ — เก็บแบบเข้ารหัส)</label>
-        <input id="profApiKey" type="password" placeholder="วาง AIza... (เว้นว่างถ้าใช้คีย์ของระบบ)" />
-        <small class="help-text" id="apiKeyStatusText">รับคีย์ฟรีได้ที่ Google AI Studio</small>
-
-        <hr class="divider" />
-
         <label class="form-label" for="profSoundStyle">สไตล์เสียงแจ้งเตือนข้อความ</label>
         <div style="display:flex;gap:8px;align-items:center;">
           <select id="profSoundStyle" style="flex:1;">
@@ -608,22 +604,31 @@
 
         <hr class="divider" />
 
-        <label class="form-label" for="profAiEngine">ระบบ AI ที่ใช้ (รองรับออฟไลน์/ไม่ใช้ API)</label>
-        <select id="profAiEngine">
-          <option value="gemini">Google Gemini API (แนะนำ — ฟรี เบาเครื่อง รองรับรูปและเสียง)</option>
-          <option value="ollama">Ollama ในเครื่อง (ฟรี 100% ไม่ต้องใช้เน็ต/API)</option>
-          <option value="offline">โหมดพักใจออฟไลน์ (ไม่ต้องใช้เน็ต ไม่ต้องตั้งค่า)</option>
-        </select>
-        <div id="ollamaConfigWrap" class="grid-2 hidden">
-          <div>
-            <label class="form-label" for="profOllamaUrl">Ollama URL</label>
-            <input id="profOllamaUrl" type="text" placeholder="http://localhost:11434" />
+        <details class="advanced-box">
+          <summary>ตั้งค่าขั้นสูง (ไม่จำเป็นต้องตั้งค่า — ทุกคนใช้งานฟรีเต็มระบบเท่ากัน)</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+            <label class="form-label" for="profApiKey">คีย์ AI ส่วนตัว (เฉพาะนักพัฒนา / ไม่บังคับ)</label>
+            <input id="profApiKey" type="password" placeholder="เว้นว่างไว้ได้เลย ระบบพร้อมคุยให้ทุกคนฟรีแล้ว" />
+            <small class="help-text" id="apiKeyStatusText">ทุกคนใช้งานฟรีเต็มระบบเท่ากันโดยไม่ต้องตั้งค่าคีย์ใดๆ ครับ</small>
+
+            <label class="form-label" for="profAiEngine">โหมดการทำงานของ AI</label>
+            <select id="profAiEngine">
+              <option value="gemini">อัตโนมัติ (แนะนำ — ฟรีพร้อมคุยทุกคน ไม่ต้องตั้งค่า)</option>
+              <option value="ollama">Ollama ในเครื่อง (สำหรับนักพัฒนา)</option>
+              <option value="offline">โหมดออฟไลน์ในเครื่อง</option>
+            </select>
+            <div id="ollamaConfigWrap" class="grid-2 hidden">
+              <div>
+                <label class="form-label" for="profOllamaUrl">Ollama URL</label>
+                <input id="profOllamaUrl" type="text" placeholder="http://localhost:11434" />
+              </div>
+              <div>
+                <label class="form-label" for="profOllamaModel">ชื่อโมเดล Ollama</label>
+                <input id="profOllamaModel" type="text" placeholder="llama3.2" />
+              </div>
+            </div>
           </div>
-          <div>
-            <label class="form-label" for="profOllamaModel">ชื่อโมเดล Ollama</label>
-            <input id="profOllamaModel" type="text" placeholder="llama3.2" />
-          </div>
-        </div>
+        </details>
 
         <hr class="divider" />
 

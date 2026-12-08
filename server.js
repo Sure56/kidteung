@@ -40,6 +40,7 @@ const {
   generateRequestedPhoto,
   extractMemoryFact,
   getApiAlerts,
+  hasAnyServerCloudKey,
   DEFAULT_MODEL,
 } = require('./lib/gemini');
 const { generatePromptPayQrDataUrl } = require('./lib/promptpay');
@@ -566,7 +567,8 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '6.0.0',
+      version: '7.0.0',
+      zeroApiReady: true,
       securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
       model: DEFAULT_MODEL,
@@ -583,7 +585,8 @@ async function handleApi(req, res, urlObj) {
       appName: 'คิดถึง (KidTeung)',
       disclaimer:
         'AI สร้างขึ้นเพื่อเป็นพื้นที่ปลอดภัยและเยียวยาใจ นิสัยและคำพูดอาจไม่เหมือนคนจริง 100% ข้อมูลแชทของคุณถูกเข้ารหัสและไม่นำไปใช้เทรนโมเดล AI',
-      hasServerApiKey: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      hasServerApiKey: hasAnyServerCloudKey(),
+      freeCloudReady: true,
       donate: {
         name: (process.env.DONATE_NAME || '').trim(),
         note:
@@ -1024,6 +1027,9 @@ async function handleApi(req, res, urlObj) {
     );
 
     const persona = await dbGet('SELECT * FROM personas WHERE id = ?', [info.lastInsertRowid]);
+    if (body.world && typeof body.world === 'object') {
+      await savePersonaWorld(Number(info.lastInsertRowid), user.id, body.world);
+    }
     return sendJson(res, 201, { persona });
   }
 
@@ -1455,6 +1461,7 @@ async function handleApi(req, res, urlObj) {
     callHistory.push({ role: 'user', content: spokenText });
 
     const memoryTexts = (await getPersonaMemoryFacts(personaId, user.id)).map((m) => m.fact);
+    const personaWorld = await getPersonaWorld(personaId, user.id);
     const personalKey = decryptText(user.api_key_enc);
 
     const voiceResult = await generateFastVoiceReply({
@@ -1463,6 +1470,7 @@ async function handleApi(req, res, urlObj) {
       persona,
       historyMessages: callHistory,
       longTermMemories: memoryTexts,
+      personaWorld,
     });
 
     return sendJson(res, 200, {

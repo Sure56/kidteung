@@ -436,8 +436,8 @@ function openDonateModal() {
 
 // ================= RENDERING APP =================
 function updateDemoBadge() {
-  const hasKey = Boolean(appConfig?.hasServerApiKey || currentUser?.hasPersonalApiKey);
-  demoModeBadge.classList.toggle('hidden', hasKey);
+  const ready = Boolean(appConfig?.freeCloudReady || appConfig?.hasServerApiKey || currentUser?.hasPersonalApiKey);
+  demoModeBadge.classList.toggle('hidden', ready);
 }
 
 function getActivePersona() {
@@ -1079,10 +1079,8 @@ function openProfileModal() {
   document.getElementById('profAllow18').checked = Boolean(currentUser.allow18Plus);
 
   document.getElementById('apiKeyStatusText').textContent = currentUser.hasPersonalApiKey
-    ? 'บันทึก API Key ส่วนตัวแบบเข้ารหัสไว้แล้ว (พิมพ์ใหม่เพื่อเปลี่ยน)'
-    : appConfig?.hasServerApiKey
-      ? 'ระบบมี Gemini API Key พร้อมใช้งานแล้ว (ไม่ต้องใส่เพิ่มก็ได้)'
-      : 'ยังไม่มี API Key — ใส่ Google Gemini API Key เพื่อเปิดการคุย AI เต็มรูปแบบ';
+    ? 'บันทึกคีย์ส่วนตัวแบบเข้ารหัสไว้แล้ว (พิมพ์ใหม่เพื่อเปลี่ยน)'
+    : 'ทุกคนใช้งานฟรีเต็มระบบเท่ากันโดยไม่ต้องตั้งค่าคีย์ใดๆ ครับ';
   openModal('profileModal');
 }
 
@@ -1465,7 +1463,7 @@ async function playCallAudio(audioDataUrl, fallbackText) {
     }
   }
 
-  // Bulletproof Browser TTS fallback (with Thai voice selection & Chrome resume fix)
+  // Bulletproof Natural Browser TTS fallback (picks warmest Enhanced/Natural Thai voice on iOS/Android/Windows)
   if (!playedRealAudio && 'speechSynthesis' in window && callActive && fallbackText) {
     await new Promise((resolve) => {
       try {
@@ -1473,11 +1471,28 @@ async function playCallAudio(audioDataUrl, fallbackText) {
         window.speechSynthesis.resume();
         const u = new SpeechSynthesisUtterance(fallbackText);
         u.lang = 'th-TH';
-        u.rate = 0.98;
+        const activeP = getActivePersona();
+        const preset = activeP?.voice_preset || 'Kore';
+        const isMale = ['Puck', 'Charon', 'Fenrir'].includes(preset);
+        const isElder = /ยาย|ตา|ย่า|ปู่/.test(`${activeP?.name || ''} ${activeP?.relationship || ''}`);
+        u.rate = isElder ? 0.9 : 0.98;
+        u.pitch = isMale ? 0.92 : preset === 'Aoede' ? 1.08 : 1.0;
         u.volume = 1;
         const voices = window.speechSynthesis.getVoices() || [];
-        const thVoice = voices.find((v) => /th/i.test(v.lang));
-        if (thVoice) u.voice = thVoice;
+        const thVoices = voices.filter((v) => /th/i.test(v.lang));
+        let chosen = null;
+        if (thVoices.length) {
+          const scoreVoice = (v) => {
+            const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+            let s = 0;
+            if (/natural|neural|enhanced|premium|google/.test(n)) s += 10;
+            if (isMale && /niwat|male|pattara|man/.test(n)) s += 8;
+            if (!isMale && /premwadee|kanya|narisa|achara|female/.test(n)) s += 8;
+            return s;
+          };
+          chosen = [...thVoices].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
+        }
+        if (chosen) u.voice = chosen;
         u.onend = resolve;
         u.onerror = resolve;
         window.speechSynthesis.speak(u);
@@ -2015,6 +2030,10 @@ function bindEvents() {
         closeModal('personaModal');
         await loadPersonas(true);
       } else {
+        if (window.__ktPendingTemplateWorld) {
+          payload.world = window.__ktPendingTemplateWorld;
+          window.__ktPendingTemplateWorld = null;
+        }
         const res = await api('/api/personas', { method: 'POST', body: JSON.stringify(payload) });
         showToast(`เพิ่ม "${payload.name}" เรียบร้อยแล้วครับ`);
         closeModal('personaModal');

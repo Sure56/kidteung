@@ -5,6 +5,7 @@ const path = require('path');
 const TEST_DB = path.join(__dirname, '..', 'data', `qa_v6_${Date.now()}.db`);
 process.env.KIDTEUNG_DB_PATH = TEST_DB;
 process.env.PORT = '0';
+process.env.KIDTEUNG_DISABLE_PUBLIC_AI = '1';
 
 const { server } = require('../server');
 const { initDb, dbGet } = require('../lib/db');
@@ -141,6 +142,49 @@ async function run() {
       body: JSON.stringify({ tag: 'dog', imageData: lockedDogImg }),
     });
     assert.strictEqual(idorPhoto.status, 404, 'User B must NOT add photos to User A world');
+
+    console.log('[QA-EQUAL 4.5] Testing Zero-API Living Soul Engine & 1-Tap AI Girlfriend World...');
+    const cfgRes = await req('/api/config');
+    assert.strictEqual(cfgRes.json.freeCloudReady, true, 'freeCloudReady must be true for equal access');
+
+    const createGf = await req('/api/personas', {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        name: 'น้องมิลค์',
+        relationship: 'แฟนสาว AI',
+        self_pronoun: 'เค้า',
+        user_pronoun: 'เธอ',
+        ending_particle: 'นะงับ',
+        world: {
+          pets: [{ id: 'p1', type: 'cat', name: 'เจ้าโมจิ', notes: 'แมวอ้วนขนฟู' }],
+          home: 'คอนโดอบอุ่น',
+          favoriteFoods: 'ชาไทยหวานน้อย',
+        },
+      }),
+    });
+    assert.strictEqual(createGf.status, 201);
+    const gfId = createGf.json.persona.id;
+    const gfWorld = await req(`/api/personas/${gfId}/world`, { headers: { Cookie: cookieA } });
+    assert.ok(gfWorld.json.world.pets.some((p) => p.name === 'เจ้าโมจิ'), 'Template world must seed pet เจ้าโมจิ');
+
+    const r1 = await req(`/api/personas/${gfId}/messages`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ content: 'วันนี้ทำงานเหนื่อยมากเลย' }),
+    });
+    const r2 = await req(`/api/personas/${gfId}/messages`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ content: 'หิวข้าวแล้ว กินอะไรดี' }),
+    });
+    const r3 = await req(`/api/personas/${gfId}/messages`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ content: 'เจ้าโมจิทำอะไรอยู่' }),
+    });
+    assert.notStrictEqual(r1.json.assistantMessage.content, r2.json.assistantMessage.content, 'Living replies must be contextual, not repetitive');
+    assert.ok(r3.json.assistantMessage.content.includes('เจ้าโมจิ'), 'Living Soul must remember pet name เจ้าโมจิ without API key');
 
     console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World & Photos...');
     const delA = await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: cookieA } });
