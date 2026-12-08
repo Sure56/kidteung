@@ -1197,7 +1197,8 @@ async function toggleVoiceNoteRecording() {
     recordedChunks = [];
     recordingSec = 0;
     recordingCanceled = false;
-    const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+    const candidateMimes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+    const mimeType = candidateMimes.find((m) => MediaRecorder.isTypeSupported(m)) || '';
     mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
 
     mediaRecorder.ondataavailable = (e) => {
@@ -1210,7 +1211,7 @@ async function toggleVoiceNoteRecording() {
       bar.classList.add('hidden');
 
       if (recordingCanceled || !recordedChunks.length) return;
-      const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+      const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || mimeType || 'audio/mp4' });
       if (blob.size > 1.8 * 1024 * 1024) {
         return showToast('ข้อความเสียงยาวเกินไป ลองอัดให้สั้นลงนิดนึงนะครับ');
       }

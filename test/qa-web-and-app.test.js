@@ -46,10 +46,12 @@ async function run() {
     assert.ok(swRes.text.includes('/v6.js'), 'Service Worker must cache /v6.js');
     assert.ok(swRes.text.includes("url.pathname.startsWith('/api/')"), 'Service Worker must never cache /api/');
 
-    for (const asset of ['/', '/index.html', '/style.css', '/audio-engine.js', '/i18n.js', '/app.js', '/v5.js', '/v6.js', '/icon.svg']) {
+    for (const asset of ['/', '/index.html', '/style.css', '/audio-engine.js', '/i18n.js', '/app.js', '/v5.js', '/v6.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) {
       const aRes = await req(asset, { headers: { 'Accept-Encoding': 'gzip' } });
       assert.strictEqual(aRes.status, 200, `Asset ${asset} must return 200`);
     }
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-192.png' && i.type === 'image/png'), 'Android 192 PNG icon required');
+    assert.ok(manifestRes.json.icons.some((i) => i.src === '/icon-512.png' && i.type === 'image/png'), 'Android 512 PNG icon required');
 
     console.log('[QA-WORLD 2] Testing Persistent World & Consistent Pet Photo Continuity...');
     const regA = await req('/api/auth/register', {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kidteung-static-v600';
+const CACHE_NAME = 'kidteung-static-v602';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -10,6 +10,9 @@ const STATIC_ASSETS = [
   '/v6.js',
   '/manifest.json',
   '/icon.svg',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
