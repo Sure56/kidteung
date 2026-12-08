@@ -34,6 +34,8 @@ const {
   generateFastVoiceReply,
   generateIncomingCallGreeting,
   generateSkyLetterReply,
+  detectPhotoRequest,
+  generateRequestedPhoto,
   extractMemoryFact,
   getApiAlerts,
   DEFAULT_MODEL,
@@ -1123,11 +1125,23 @@ async function handleApi(req, res, urlObj) {
       }
 
       const bubbles = aiResult.bubbles?.length ? aiResult.bubbles : [aiResult.text];
+      let replyPhotoData = '';
+      if (content && detectPhotoRequest(content)) {
+        const reqPhoto = await generateRequestedPhoto({
+          apiKey: personalKey,
+          userRequest: content,
+          persona,
+        });
+        replyPhotoData = reqPhoto.imageData || '';
+      }
+
       const serializedAiList = [];
-      for (const bubbleText of bubbles) {
+      for (let i = 0; i < bubbles.length; i++) {
+        const bubbleText = bubbles[i];
+        const attachImg = i === 0 ? replyPhotoData : '';
         const aiInsert = await dbRun(
-          'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
-          [personaId, user.id, 'assistant', encryptText(bubbleText)]
+          'INSERT INTO messages (persona_id, user_id, role, content_enc, image_data) VALUES (?, ?, ?, ?, ?)',
+          [personaId, user.id, 'assistant', encryptText(bubbleText), attachImg]
         );
         const aiMsgRow = await dbGet('SELECT * FROM messages WHERE id = ?', [
           aiInsert.lastInsertRowid,
