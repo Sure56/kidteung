@@ -286,6 +286,8 @@ function applyLanguage(lang) {
 
   const msgInput = document.getElementById('messageInput');
   if (msgInput) msgInput.placeholder = t.placeholderMsg;
+  const guestInput = document.getElementById('guestChatInput');
+  if (guestInput) guestInput.placeholder = t.placeholderMsg;
 
   document.querySelectorAll('.lang-select').forEach((sel) => {
     sel.value = code;

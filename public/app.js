@@ -1913,7 +1913,9 @@ function bindEvents() {
   });
 
   // v2.0 bindings: Custom-amount PromptPay QR, Memory Book, Voice Note, Terms
+  let qrDebounce;
   const triggerCustomQr = () => {
+    clearTimeout(qrDebounce);
     const raw = document.getElementById('donateAmountInput')?.value?.trim() || '';
     const num = Number(raw);
     if (raw && (!Number.isFinite(num) || num <= 0 || num > 100000)) {
@@ -1922,10 +1924,9 @@ function bindEvents() {
     loadDonateQr(raw ? num : 0);
   };
   document.getElementById('generateDonateQrBtn')?.addEventListener('click', triggerCustomQr);
-  let qrDebounce;
   document.getElementById('donateAmountInput')?.addEventListener('input', () => {
     clearTimeout(qrDebounce);
-    qrDebounce = setTimeout(triggerCustomQr, 450);
+    qrDebounce = setTimeout(triggerCustomQr, 500);
   });
 
   document.getElementById('copyPromptPayBtn')?.addEventListener('click', async () => {
