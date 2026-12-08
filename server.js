@@ -1,6 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 // Load .env if exists
 const envPath = path.join(__dirname, '.env');
@@ -35,6 +36,7 @@ const {
   generateIncomingCallGreeting,
   generateSkyLetterReply,
   detectPhotoRequest,
+  fetchBreedPetPhoto,
   generateRequestedPhoto,
   extractMemoryFact,
   getApiAlerts,
@@ -453,6 +455,105 @@ async function createStarterPersona(userId, nickname) {
     'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
     [personaId, userId, 'assistant', encryptText(welcomeMsg)]
   );
+  // Seed default warm world for starter grandma persona
+  const starterWorld = {
+    pets: [
+      { id: 'pet_dog_1', type: 'dog', name: 'เจ้าด่าง', breed: 'shiba', notes: 'ขี้อ้อน ชอบวิ่งเล่นในสวนหน้าบ้าน' },
+      { id: 'pet_cat_1', type: 'cat', name: 'เจ้าส้ม', breed: '', notes: 'แมวส้มอ้วนกลม ชอบนอนพุงป่องข้างยาย' },
+    ],
+    home: 'บ้านไม้สองชั้นมีชานบ้านและสวนหน้าบ้าน',
+    favoriteFoods: 'แกงส้มชะอมไข่, ไข่เจียวหมูสับ, ชาอุ่นๆ',
+    surroundings: 'ต้นมะลิหน้าบ้าน, เก้าอี้โยกไม้, วิทยุเพลงเก่าเบาๆ',
+    dailyRoutine: 'ตื่นเช้ารดน้ำต้นไม้ สายๆ ทำกับข้าว บ่ายพักผ่อน เย็นนั่งรอหลานทักมาคุย',
+    boundaries: '',
+  };
+  await savePersonaWorld(personaId, userId, starterWorld);
+}
+
+const DEFAULT_WORLD = {
+  pets: [],
+  home: '',
+  favoriteFoods: '',
+  surroundings: '',
+  dailyRoutine: '',
+  boundaries: '',
+};
+
+function sanitizeWorldPayload(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const pets = Array.isArray(src.pets)
+    ? src.pets
+        .slice(0, 8)
+        .map((p, idx) => ({
+          id: String(p?.id || `pet_${Date.now()}_${idx}`).slice(0, 40),
+          type: p?.type === 'cat' ? 'cat' : p?.type === 'dog' ? 'dog' : 'other',
+          name: String(p?.name || '').trim().slice(0, 40),
+          breed: String(p?.breed || '').trim().slice(0, 40),
+          notes: String(p?.notes || '').trim().slice(0, 140),
+        }))
+        .filter((p) => p.name)
+    : [];
+  return {
+    pets,
+    home: String(src.home || '').trim().slice(0, 220),
+    favoriteFoods: String(src.favoriteFoods || '').trim().slice(0, 200),
+    surroundings: String(src.surroundings || '').trim().slice(0, 240),
+    dailyRoutine: String(src.dailyRoutine || '').trim().slice(0, 200),
+    boundaries: String(src.boundaries || '').trim().slice(0, 200),
+  };
+}
+
+async function getPersonaWorld(personaId, userId) {
+  const row = await dbGet(
+    'SELECT world_enc FROM persona_world WHERE persona_id = ? AND user_id = ?',
+    [personaId, userId]
+  );
+  if (!row || !row.world_enc) return { ...DEFAULT_WORLD, pets: [] };
+  try {
+    const parsed = JSON.parse(decryptText(row.world_enc));
+    return sanitizeWorldPayload(parsed);
+  } catch {
+    return { ...DEFAULT_WORLD, pets: [] };
+  }
+}
+
+async function savePersonaWorld(personaId, userId, worldObj) {
+  const clean = sanitizeWorldPayload(worldObj);
+  const enc = encryptText(JSON.stringify(clean));
+  const exists = await dbGet(
+    'SELECT persona_id FROM persona_world WHERE persona_id = ?',
+    [personaId]
+  );
+  if (exists) {
+    await dbRun(
+      'UPDATE persona_world SET world_enc = ? WHERE persona_id = ? AND user_id = ?',
+      [enc, personaId, userId]
+    );
+  } else {
+    await dbRun(
+      'INSERT INTO persona_world (persona_id, user_id, world_enc) VALUES (?, ?, ?)',
+      [personaId, userId, enc]
+    );
+  }
+  return clean;
+}
+
+async function getPersonaWorldPhotos(personaId, userId) {
+  const rows = await dbAll(
+    'SELECT id, persona_id, tag, label, breed, image_data, last_sent_at, created_at FROM persona_world_photos WHERE persona_id = ? AND user_id = ? ORDER BY id DESC',
+    [personaId, userId]
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    personaId: Number(r.persona_id),
+    tag: r.tag || 'general',
+    label: r.label || '',
+    breed: r.breed || '',
+    imageData: r.image_data || '',
+    image_data: r.image_data || '',
+    last_sent_at: Number(r.last_sent_at || 0),
+    createdAt: r.created_at,
+  }));
 }
 
 async function handleApi(req, res, urlObj) {
@@ -465,7 +566,7 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '5.0.0',
+      version: '6.0.0',
       securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
       model: DEFAULT_MODEL,
@@ -1027,6 +1128,99 @@ async function handleApi(req, res, urlObj) {
     }
   }
 
+  // Persistent World & Consistent Pet Gallery endpoints (v6.0)
+  if (method === 'GET' && pathname === '/api/world/pet-preview') {
+    if (!checkRateLimit(`petprev:${user.id}`, 30, 60 * 1000)) {
+      return sendJson(res, 429, { error: 'สุ่มรูปเร็วเกินไป กรุณารอสักครู่ครับ' });
+    }
+    const type = urlObj.searchParams.get('type') === 'cat' ? 'cat' : 'dog';
+    const breed = String(urlObj.searchParams.get('breed') || '').trim().slice(0, 40);
+    const imageData = await fetchBreedPetPhoto(type, breed);
+    if (!imageData) return sendJson(res, 502, { error: 'โหลดรูปตัวอย่างไม่สำเร็จ ลองกดใหม่อีกครั้งนะครับ' });
+    return sendJson(res, 200, { imageData, type, breed });
+  }
+
+  const worldMatch = pathname.match(/^\/api\/personas\/(\d+)\/world$/);
+  if (worldMatch) {
+    const personaId = Number(worldMatch[1]);
+    const persona = await dbGet('SELECT id FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
+    if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
+
+    if (method === 'GET') {
+      const world = await getPersonaWorld(personaId, user.id);
+      const photos = await getPersonaWorldPhotos(personaId, user.id);
+      return sendJson(res, 200, { world, photos });
+    }
+    if (method === 'PATCH') {
+      const body = await readJsonBody(req);
+      const saved = await savePersonaWorld(personaId, user.id, body);
+      return sendJson(res, 200, { world: saved });
+    }
+  }
+
+  const worldPhotosMatch = pathname.match(/^\/api\/personas\/(\d+)\/world\/photos$/);
+  if (worldPhotosMatch) {
+    const personaId = Number(worldPhotosMatch[1]);
+    const persona = await dbGet('SELECT id FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
+    if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
+
+    if (method === 'GET') {
+      const photos = await getPersonaWorldPhotos(personaId, user.id);
+      return sendJson(res, 200, { photos });
+    }
+    if (method === 'POST') {
+      if (!checkRateLimit(`wphoto:${user.id}`, 30, 60 * 1000)) {
+        return sendJson(res, 429, { error: 'เพิ่มรูปเร็วเกินไป กรุณารอสักครู่ครับ' });
+      }
+      const body = await readJsonBody(req);
+      const imageData = sanitizeImageDataUrl(body.imageData, 1_800_000);
+      if (!imageData) return sendJson(res, 400, { error: 'กรุณาเลือกรูปภาพที่ถูกต้อง (JPG/PNG/WebP) ครับ' });
+      const validTags = ['dog', 'cat', 'food', 'home', 'general'];
+      const tag = validTags.includes(body.tag) ? body.tag : 'general';
+      const label = String(body.label || '').trim().slice(0, 60);
+      const breed = String(body.breed || '').trim().slice(0, 40);
+      const existingCount = await dbGet(
+        'SELECT COUNT(*) AS cnt FROM persona_world_photos WHERE persona_id = ? AND user_id = ?',
+        [personaId, user.id]
+      );
+      if (Number(existingCount?.cnt || 0) >= 24) {
+        return sendJson(res, 400, { error: 'คลังรูปประจำตัวละครเต็มแล้ว (สูงสุด 24 รูป) กรุณาลบรูปเก่าออกก่อนครับ' });
+      }
+      const info = await dbRun(
+        'INSERT INTO persona_world_photos (persona_id, user_id, tag, label, breed, image_data, last_sent_at) VALUES (?, ?, ?, ?, ?, ?, 0)',
+        [personaId, user.id, tag, label, breed, imageData]
+      );
+      return sendJson(res, 201, {
+        photo: {
+          id: Number(info.lastInsertRowid),
+          personaId,
+          tag,
+          label,
+          breed,
+          imageData,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
+  }
+
+  const worldPhotoDelMatch = pathname.match(/^\/api\/personas\/(\d+)\/world\/photos\/(\d+)$/);
+  if (worldPhotoDelMatch && method === 'DELETE') {
+    const personaId = Number(worldPhotoDelMatch[1]);
+    const photoId = Number(worldPhotoDelMatch[2]);
+    await dbRun(
+      'DELETE FROM persona_world_photos WHERE id = ? AND persona_id = ? AND user_id = ?',
+      [photoId, personaId, user.id]
+    );
+    return sendJson(res, 200, { ok: true });
+  }
+
   // Long-Term Memory Book endpoints (v2.0)
   const memListMatch = pathname.match(/^\/api\/personas\/(\d+)\/memories$/);
   if (memListMatch) {
@@ -1123,18 +1317,43 @@ async function handleApi(req, res, urlObj) {
       const historyMessages = historyRows.map(serializeMessage);
       const memoryItems = await getPersonaMemoryFacts(personaId, user.id);
       const memoryTexts = memoryItems.map((m) => m.fact);
+      const personaWorld = await getPersonaWorld(personaId, user.id);
+      const cachedPhotos = await getPersonaWorldPhotos(personaId, user.id);
 
       const personalKey = decryptText(user.api_key_enc);
 
-      // If user asked for a photo, prepare it first so the AI knows it actually sent a photo!
+      // If user asked for a photo, reuse the persona's locked pet/world photo (or fetch & lock it permanently!)
       let replyPhotoData = '';
-      if (content && detectPhotoRequest(content)) {
+      let sentPhotoLabel = '';
+      if (content && detectPhotoRequest(content, personaWorld)) {
         const reqPhoto = await generateRequestedPhoto({
           apiKey: personalKey,
           userRequest: content,
           persona,
+          personaWorld,
+          cachedPhotos,
         });
         replyPhotoData = reqPhoto.imageData || '';
+        sentPhotoLabel = reqPhoto.label || '';
+        if (reqPhoto.matchedPhotoId) {
+          await dbRun(
+            'UPDATE persona_world_photos SET last_sent_at = ? WHERE id = ? AND user_id = ?',
+            [Date.now(), reqPhoto.matchedPhotoId, user.id]
+          ).catch(() => {});
+        } else if (reqPhoto.shouldCache && replyPhotoData && !reqPhoto.usedDemo) {
+          await dbRun(
+            'INSERT INTO persona_world_photos (persona_id, user_id, tag, label, breed, image_data, last_sent_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [
+              personaId,
+              user.id,
+              reqPhoto.tag || 'general',
+              sentPhotoLabel.slice(0, 60),
+              (reqPhoto.breed || '').slice(0, 40),
+              replyPhotoData,
+              Date.now(),
+            ]
+          ).catch(() => {});
+        }
       }
 
       let aiResult;
@@ -1145,7 +1364,9 @@ async function handleApi(req, res, urlObj) {
           persona,
           historyMessages,
           longTermMemories: memoryTexts,
+          personaWorld,
           photoAttached: Boolean(replyPhotoData),
+          sentPhotoLabel,
         });
       } catch (err) {
         return sendJson(res, 502, {
@@ -1519,10 +1740,26 @@ const server = http.createServer(async (req, res) => {
     const filePath = path.join(PUBLIC_DIR, safePath);
     if (filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
       const ext = path.extname(filePath).toLowerCase();
-      res.writeHead(200, {
+      const compressible = ['.html', '.css', '.js', '.json', '.svg'].includes(ext);
+      const acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+      const cacheHeader =
+        ext === '.svg' || ext === '.json' ? 'public, max-age=3600' : 'no-cache';
+      const baseHeaders = {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': cacheHeader,
         ...getSecurityHeaders(req),
-      });
+      };
+      if (compressible && acceptsGzip) {
+        const raw = fs.readFileSync(filePath);
+        const gz = zlib.gzipSync(raw);
+        res.writeHead(200, {
+          ...baseHeaders,
+          'Content-Encoding': 'gzip',
+          'Content-Length': gz.length,
+        });
+        return res.end(gz);
+      }
+      res.writeHead(200, baseHeaders);
       return fs.createReadStream(filePath).pipe(res);
     }
   }

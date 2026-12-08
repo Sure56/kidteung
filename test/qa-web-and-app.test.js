@@ -1,0 +1,169 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const TEST_DB = path.join(__dirname, '..', 'data', `qa_v6_${Date.now()}.db`);
+process.env.KIDTEUNG_DB_PATH = TEST_DB;
+process.env.PORT = '0';
+
+const { server } = require('../server');
+const { initDb, dbGet } = require('../lib/db');
+
+let baseUrl = '';
+
+async function req(p, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${baseUrl}${p}`, { ...opts, headers });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, headers: res.headers, text, json };
+}
+
+function getCookie(res) {
+  const raw = res.headers.get('set-cookie') || '';
+  return raw.split(';')[0] || '';
+}
+
+async function run() {
+  await initDb();
+  await new Promise((resolve) => server.listen(0, resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  try {
+    console.log('[QA-APP 1] Auditing PWA Manifest, Shortcuts, Service Worker & Gzip...');
+    const manifestRes = await req('/manifest.json');
+    assert.strictEqual(manifestRes.status, 200);
+    assert.strictEqual(manifestRes.json.display, 'standalone', 'App manifest must be standalone');
+    assert.ok(Array.isArray(manifestRes.json.shortcuts) && manifestRes.json.shortcuts.length >= 2, 'App shortcuts missing');
+    assert.ok(Array.isArray(manifestRes.json.icons) && manifestRes.json.icons.length >= 1, 'App icons missing');
+
+    const swRes = await req('/sw.js');
+    assert.strictEqual(swRes.status, 200);
+    assert.ok(swRes.text.includes('/v6.js'), 'Service Worker must cache /v6.js');
+    assert.ok(swRes.text.includes("url.pathname.startsWith('/api/')"), 'Service Worker must never cache /api/');
+
+    for (const asset of ['/', '/index.html', '/style.css', '/audio-engine.js', '/i18n.js', '/app.js', '/v5.js', '/v6.js', '/icon.svg']) {
+      const aRes = await req(asset, { headers: { 'Accept-Encoding': 'gzip' } });
+      assert.strictEqual(aRes.status, 200, `Asset ${asset} must return 200`);
+    }
+
+    console.log('[QA-WORLD 2] Testing Persistent World & Consistent Pet Photo Continuity...');
+    const regA = await req('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'world_user_a', password: 'password123', nickname: 'ชัวร์' }),
+    });
+    assert.strictEqual(regA.status, 201);
+    const cookieA = getCookie(regA);
+
+    const pList = await req('/api/personas', { headers: { Cookie: cookieA } });
+    const personaId = pList.json.personas[0].id;
+
+    const worldGet = await req(`/api/personas/${personaId}/world`, { headers: { Cookie: cookieA } });
+    assert.strictEqual(worldGet.status, 200);
+    assert.ok(worldGet.json.world.pets.some((p) => p.name === 'เจ้าด่าง'), 'Starter grandma must have pet เจ้าด่าง');
+
+    // Lock a specific dog photo into the persona's world gallery
+    const lockedDogImg =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const addPhoto = await req(`/api/personas/${personaId}/world/photos`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ tag: 'dog', label: 'เจ้าด่าง', breed: 'shiba', imageData: lockedDogImg }),
+    });
+    assert.strictEqual(addPhoto.status, 201);
+
+    // Ask for the dog photo TWICE -> must return the EXACT same locked dog photo both times!
+    const ask1 = await req(`/api/personas/${personaId}/messages`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ content: 'ขอดูเจ้าด่างหน่อย' }),
+    });
+    assert.strictEqual(ask1.status, 201);
+    const img1 = ask1.json.assistantMessages[0].imageData;
+    assert.strictEqual(img1, lockedDogImg, '1st dog request must return locked pet photo');
+
+    const ask2 = await req(`/api/personas/${personaId}/messages`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ content: 'ขอดูหมาอีกรอบหน่อย' }),
+    });
+    assert.strictEqual(ask2.status, 201);
+    const img2 = ask2.json.assistantMessages[0].imageData;
+    assert.strictEqual(img2, lockedDogImg, '2nd dog request must return the EXACT same dog photo');
+
+    console.log('[QA-CALL 3] Verifying Voice Call stays 100% separate from Text Chat...');
+    const beforeCall = await req(`/api/personas/${personaId}/messages`, { headers: { Cookie: cookieA } });
+    const countBefore = beforeCall.json.messages.length;
+
+    const greet = await req(`/api/personas/${personaId}/call-greeting`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+    });
+    assert.strictEqual(greet.status, 200);
+    const turn = await req(`/api/personas/${personaId}/call-turn`, {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ text: 'ฮัลโหลยาย สบายดีไหม', callHistory: [] }),
+    });
+    assert.strictEqual(turn.status, 200);
+
+    const afterCall = await req(`/api/personas/${personaId}/messages`, { headers: { Cookie: cookieA } });
+    assert.strictEqual(
+      afterCall.json.messages.length,
+      countBefore,
+      'Voice call must NOT insert spoken turns into text chat messages'
+    );
+
+    console.log('[QA-SEC 4] Testing Cross-User IDOR on World & Pet Photos (User B -> User A)...');
+    const regB = await req('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'world_user_b', password: 'password123', nickname: 'ผู้บุกรุก' }),
+    });
+    const cookieB = getCookie(regB);
+
+    const idorGet = await req(`/api/personas/${personaId}/world`, { headers: { Cookie: cookieB } });
+    assert.strictEqual(idorGet.status, 404, 'User B must NOT read User A world');
+    const idorPatch = await req(`/api/personas/${personaId}/world`, {
+      method: 'PATCH',
+      headers: { Cookie: cookieB },
+      body: JSON.stringify({ home: 'hacked' }),
+    });
+    assert.strictEqual(idorPatch.status, 404, 'User B must NOT edit User A world');
+    const idorPhoto = await req(`/api/personas/${personaId}/world/photos`, {
+      method: 'POST',
+      headers: { Cookie: cookieB },
+      body: JSON.stringify({ tag: 'dog', imageData: lockedDogImg }),
+    });
+    assert.strictEqual(idorPhoto.status, 404, 'User B must NOT add photos to User A world');
+
+    console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World & Photos...');
+    const delA = await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: cookieA } });
+    assert.strictEqual(delA.status, 200);
+    const leftWorld = await dbGet('SELECT persona_id FROM persona_world WHERE persona_id = ?', [personaId]);
+    const leftPhoto = await dbGet('SELECT id FROM persona_world_photos WHERE persona_id = ?', [personaId]);
+    assert.strictEqual(leftWorld, null, 'persona_world must cascade delete');
+    assert.strictEqual(leftPhoto, null, 'persona_world_photos must cascade delete');
+
+    console.log('✅ ALL DUAL WEB + APP & PERSISTENT WORLD QA TESTS PASSED!');
+  } finally {
+    server.close();
+    try {
+      fs.unlinkSync(TEST_DB);
+    } catch {}
+    try {
+      fs.unlinkSync(`${TEST_DB}-wal`);
+    } catch {}
+    try {
+      fs.unlinkSync(`${TEST_DB}-shm`);
+    } catch {}
+  }
+}
+
+run().catch((err) => {
+  console.error('❌ QA TEST FAILED:', err);
+  process.exit(1);
+});

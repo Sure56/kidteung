@@ -1,16 +1,31 @@
 {
   "name": "คิดถึง (KidTeung)",
   "short_name": "คิดถึง",
-  "description": "พื้นที่พักใจ ให้คุณได้กลับมาคุยกับคนที่คิดถึง",
-  "start_url": "/",
+  "description": "พื้นที่พักใจ ให้คุณได้กลับมาคุยกับคนที่คิดถึง พร้อมโลกส่วนตัวและสัตว์เลี้ยงที่จำได้เสมอ",
+  "start_url": "/?source=pwa",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#faf7f2",
   "theme_color": "#3d6b59",
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "เปิดห้องแชท",
+      "short_name": "แชท",
+      "url": "/?shortcut=chat"
+    },
+    {
+      "name": "พื้นที่พักใจ",
+      "short_name": "พักใจ",
+      "url": "/?shortcut=healing"
     }
   ]
 }

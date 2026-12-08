@@ -238,29 +238,30 @@
           </div>
         </div>
         <div class="chat-header-right">
+          <button class="icon-btn" id="openWorldBtn" title="โลกส่วนตัว & สัตว์เลี้ยงประจำบ้าน" aria-label="โลกส่วนตัวและสัตว์เลี้ยง">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>
+          </button>
           <button class="icon-btn" id="openHealingBtn" title="พื้นที่พักใจ (เสียงฝน / จดหมายถึงฟ้า / ติดดาว / พักหายใจ)" aria-label="พื้นที่พักใจ">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-          </button>
-          <button class="icon-btn" id="openAlbumBtn" title="อัลบั้มรูปของเรา" aria-label="อัลบั้มรูป">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-          </button>
-          <button class="icon-btn" id="openMemoryBtn" title="สมุดความทรงจำระยะยาว" aria-label="สมุดความทรงจำ">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           </button>
           <button class="icon-btn" id="startCallBtn" title="โทรคุยด้วยเสียง" aria-label="โทรด้วยเสียง">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
           </button>
-          <button class="icon-btn" id="toggleSearchBtn" title="ค้นหาข้อความเก่า" aria-label="ค้นหา">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          </button>
-          <button class="icon-btn" id="editPersonaBtn" title="แก้ไขนิสัยและรูปโปรไฟล์" aria-label="แก้ไขข้อมูล">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          </button>
-          <button class="icon-btn" id="clearChatBtn" title="ล้างข้อความในห้องนี้" aria-label="ล้างแชท">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
-          </button>
+          <div class="header-more-wrap">
+            <button class="icon-btn" id="chatMoreBtn" title="เมนูเพิ่มเติม" aria-label="เมนูเพิ่มเติม">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+            </button>
+            <div class="more-menu hidden" id="chatMoreMenu">
+              <button type="button" class="more-menu-item" id="openAlbumBtn">อัลบั้มรูปของเรา</button>
+              <button type="button" class="more-menu-item" id="openMemoryBtn">สมุดความทรงจำระยะยาว</button>
+              <button type="button" class="more-menu-item" id="toggleSearchBtn">ค้นหาข้อความเก่า</button>
+              <button type="button" class="more-menu-item" id="editPersonaBtn">แก้ไขนิสัยและรูปโปรไฟล์</button>
+              <button type="button" class="more-menu-item danger-text" id="clearChatBtn">ล้างข้อความในห้องนี้</button>
+            </div>
+          </div>
         </div>
       </header>
+      <div id="offlineBanner" class="offline-banner hidden">ขณะนี้อยู่ในโหมดออฟไลน์ — ยังอ่านแชทและใช้พื้นที่พักใจได้ครับ</div>
 
       <!-- Search Bar -->
       <div class="search-bar hidden" id="searchBar">
@@ -304,7 +305,9 @@
       </div>
 
       <!-- Message Composer -->
+      <button type="button" id="scrollBottomBtn" class="scroll-bottom-btn hidden" aria-label="เลื่อนลงล่างสุด">↓</button>
       <footer class="chat-composer-wrap">
+        <div id="stickerTray" class="sticker-tray hidden"></div>
         <div id="composerImagePreview" class="composer-preview hidden">
           <img id="composerPreviewImg" src="" alt="รูปที่แนบ" />
           <button type="button" class="icon-btn" id="removeAttachedPhotoBtn" title="ลบรูปที่แนบ">✕</button>
@@ -319,6 +322,9 @@
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <input type="file" id="chatPhotoInput" accept="image/*" hidden />
           </label>
+          <button type="button" class="icon-btn attach-btn" id="stickerBtn" title="ส่งสติกเกอร์อบอุ่น" aria-label="สติกเกอร์">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+          </button>
           <button type="button" class="icon-btn attach-btn" id="voiceNoteBtn" title="อัดข้อความเสียง (Voice Note)" aria-label="อัดข้อความเสียง">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
           </button>
@@ -575,6 +581,15 @@
           <small class="help-text" id="customSoundStatus">ใช้เสียงสังเคราะห์มาตรฐาน</small>
         </div>
 
+        <label class="form-label">โทนสีหลักของแอป (Color Palette)</label>
+        <div class="wallpaper-grid" id="accentPicker">
+          <button type="button" class="wp-chip active" data-accent="sage">เขียวใบชา</button>
+          <button type="button" class="wp-chip" data-accent="latte">ครีมลาเต้</button>
+          <button type="button" class="wp-chip" data-accent="ocean">ฟ้าครามสงบ</button>
+          <button type="button" class="wp-chip" data-accent="sakura">ซากุระอ่อน</button>
+          <button type="button" class="wp-chip" data-accent="lavender">ลาเวนเดอร์ค่ำ</button>
+        </div>
+
         <label class="form-label" for="profWallpaper">พื้นหลังห้องแชท (Wallpaper)</label>
         <div class="wallpaper-grid" id="wallpaperPicker">
           <button type="button" class="wp-chip active" data-wp="warm">ครีมอบอุ่น</button>
@@ -667,6 +682,7 @@
             <div class="qr-frame">
               <img id="donateQrImg" src="" alt="PromptPay QR Code" />
               <small id="donateQrCaption">สแกนผ่านแอปธนาคารทุกแห่ง (Thai QR PromptPay)</small>
+              <button type="button" class="btn-subtle" id="saveQrBtn" style="margin-top:6px;padding:5px 12px;font-size:12.5px;">บันทึกรูป QR ลงเครื่อง</button>
             </div>
           </div>
 
@@ -884,13 +900,157 @@
     </div>
   </div>
 
-  <!-- ================= APP 4-DIGIT PIN LOCK OVERLAY (v5.0) ================= -->
+  <!-- ================= WORLD & CONSISTENT PET STUDIO MODAL (v6.0) ================= -->
+  <div class="modal-overlay hidden" id="worldModal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3 id="worldModalTitle">โลกส่วนตัว & สัตว์เลี้ยงประจำบ้าน</h3>
+        <button class="icon-btn close-modal" data-close="worldModal" aria-label="ปิด">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="help-text">กำหนดสัตว์เลี้ยงประจำตัวและสิ่งรอบตัวของตัวละครนี้ เพื่อให้ AI จำได้ต่อเนื่องและส่งรูปน้องหมา/น้องแมว <strong>ตัวเดิมเสมอ</strong> ไม่เปลี่ยนหน้าครับ</p>
+
+        <div class="world-section">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong>สัตว์เลี้ยงประจำตัว (Pets)</strong>
+            <small class="help-text" id="worldPetsCount">0 ตัว</small>
+          </div>
+          <div id="worldPetsList" class="memory-list" style="max-height:160px;"></div>
+          <div class="grid-3" style="margin-top:6px;">
+            <select id="newPetType">
+              <option value="dog">น้องหมา</option>
+              <option value="cat">น้องแมว</option>
+            </select>
+            <input id="newPetName" type="text" placeholder="ชื่อสัตว์เลี้ยง เช่น เจ้าด่าง" maxlength="40" />
+            <select id="newPetBreed">
+              <option value="shiba">ชิบะ (Shiba)</option>
+              <option value="retriever/golden">โกลเด้น (Golden)</option>
+              <option value="corgi">คอร์กี้ (Corgi)</option>
+              <option value="pomeranian">ปอม (Pomeranian)</option>
+              <option value="poodle">พุดเดิ้ล (Poodle)</option>
+              <option value="beagle">บีเกิล (Beagle)</option>
+              <option value="husky">ฮัสกี้ (Husky)</option>
+              <option value="pug">ปั๊ก (Pug)</option>
+              <option value="chihuahua">ชิวาวา (Chihuahua)</option>
+              <option value="labrador">ลาบราดอร์ (Labrador)</option>
+              <option value="">ทั่วไป / ไม่ระบุพันธุ์</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="newPetNotes" type="text" placeholder="นิสัยน้อง เช่น ขี้อ้อน ชอบนอนพุงป่อง" maxlength="120" style="flex:1;" />
+            <button type="button" class="btn-primary" id="addPetBtn" style="padding:8px 14px;flex-shrink:0;">เพิ่มสัตว์เลี้ยง</button>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
+        <div class="world-section">
+          <strong>คลังรูปประจำบ้าน (AI จะส่งรูปจากคลังนี้ก่อนเสมอ — ไม่เปลี่ยนหน้า!)</strong>
+          <div class="pet-picker-bar">
+            <button type="button" class="btn-ghost" id="previewPetPhotoBtn" style="padding:7px 12px;font-size:13px;">สุ่มหาน้องที่ถูกใจ</button>
+            <label class="btn-subtle upload-btn" style="border:1px solid var(--border);font-size:13px;padding:7px 12px;">
+              อัปโหลดรูปจริงจากเครื่อง
+              <input type="file" id="worldPhotoUpload" accept="image/*" hidden />
+            </label>
+            <select id="worldPhotoTagSelect" style="width:auto;padding:7px 10px;font-size:13px;">
+              <option value="dog">แท็ก: หมา</option>
+              <option value="cat">แท็ก: แมว</option>
+              <option value="home">แท็ก: บ้าน/สวน</option>
+              <option value="food">แท็ก: กับข้าว/ของกิน</option>
+            </select>
+          </div>
+          <div id="petPreviewBox" class="pet-preview-box hidden">
+            <img id="petPreviewImg" src="" alt="ตัวอย่างรูปสัตว์เลี้ยง" />
+            <div style="display:flex;flex-direction:column;gap:8px;flex:1;">
+              <input id="petPreviewLabel" type="text" placeholder="ชื่อรูป เช่น เจ้าด่าง" maxlength="50" />
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn-primary" id="lockPetPhotoBtn" style="padding:7px 12px;font-size:13px;">ล็อกรูปนี้เป็นตัวประจำบ้าน</button>
+                <button type="button" class="btn-subtle" id="nextPetPreviewBtn" style="padding:7px 12px;font-size:13px;">สุ่มอีกรูป</button>
+              </div>
+            </div>
+          </div>
+          <div id="worldPhotosGrid" class="album-grid" style="margin-top:8px;"></div>
+        </div>
+
+        <hr class="divider" />
+
+        <form id="worldCanonForm" style="display:flex;flex-direction:column;gap:8px;">
+          <label class="form-label" for="worldHomeInput">บ้าน / ห้อง / บรรยากาศที่อยู่</label>
+          <input id="worldHomeInput" type="text" placeholder="เช่น บ้านไม้สองชั้นมีชานบ้านและสวนหน้าบ้าน" maxlength="220" />
+
+          <label class="form-label" for="worldFoodInput">กับข้าว / ของกินที่ชอบทำหรือชอบกิน</label>
+          <input id="worldFoodInput" type="text" placeholder="เช่น แกงส้มชะอมไข่, ไข่เจียวหมูสับ, ชาอุ่นๆ" maxlength="200" />
+
+          <label class="form-label" for="worldSurroundingsInput">สิ่งรอบตัว / ของแทนใจ / ต้นไม้ / เพื่อนบ้าน</label>
+          <input id="worldSurroundingsInput" type="text" placeholder="เช่น ต้นมะลิหน้าบ้าน, เก้าอี้โยกไม้, วิทยุเพลงเก่า" maxlength="240" />
+
+          <label class="form-label" for="worldRoutineInput">กิจวัตรประจำวันของตัวละคร</label>
+          <input id="worldRoutineInput" type="text" placeholder="เช่น ตื่นเช้ารดน้ำต้นไม้ เย็นนั่งรอหลานทักมาคุย" maxlength="200" />
+
+          <label class="form-label" for="worldBoundariesInput">เรื่องอ่อนไหวที่ห้ามถามหรือห้ามพูดถึง (ไม่บังคับ)</label>
+          <input id="worldBoundariesInput" type="text" placeholder="เช่น อย่าถามเรื่องสอบหรือเรื่องแฟนเก่า" maxlength="200" />
+
+          <div class="modal-footer-row">
+            <div class="spacer"></div>
+            <button type="button" class="btn-subtle close-modal" data-close="worldModal">ปิด</button>
+            <button type="submit" class="btn-primary">บันทึกโลกส่วนตัว</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= IN-APP PHOTO LIGHTBOX (v6.0) ================= -->
+  <div class="modal-overlay hidden lightbox-overlay" id="lightboxModal">
+    <div class="lightbox-card">
+      <div class="lightbox-toolbar">
+        <span id="lightboxCaption" class="lightbox-caption">รูปภาพ</span>
+        <div style="display:flex;gap:8px;">
+          <a id="lightboxDownloadBtn" class="btn-subtle" download="kidteung-photo.jpg" style="padding:6px 12px;font-size:13px;">บันทึกรูป</a>
+          <button type="button" class="icon-btn" id="closeLightboxBtn" aria-label="ปิดรูปภาพ" style="color:#fff;background:rgba(255,255,255,0.16);">✕</button>
+        </div>
+      </div>
+      <img id="lightboxImg" src="" alt="รูปขยาย" class="lightbox-img" />
+    </div>
+  </div>
+
+  <!-- ================= CUSTOM NATIVE APP DIALOG (v6.0) ================= -->
+  <div class="modal-overlay hidden" id="appDialogModal" style="z-index:340;">
+    <div class="modal-card" style="max-width:360px;">
+      <div class="modal-head">
+        <h3 id="appDialogTitle">ยืนยัน</h3>
+      </div>
+      <div class="modal-body" style="gap:14px;">
+        <p id="appDialogMessage" style="line-height:1.65;color:var(--text-secondary);"></p>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn-subtle" id="appDialogCancelBtn">ยกเลิก</button>
+          <button type="button" class="btn-primary" id="appDialogOkBtn">ตกลง</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= APP 4-DIGIT PIN LOCK OVERLAY (v5.0 + v6.0 Numpad) ================= -->
   <div class="modal-overlay hidden" id="pinLockOverlay" style="z-index:300;">
     <div class="modal-card" style="max-width:340px;text-align:center;">
-      <div class="modal-body" style="padding:28px 22px;gap:14px;">
+      <div class="modal-body" style="padding:26px 22px;gap:12px;">
         <h3>ปลดล็อกแอป คิดถึง</h3>
         <p class="help-text">กรอกรหัส PIN 4 หลักเพื่อเข้าสู่ห้องแชทส่วนตัวของคุณ</p>
         <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:0.4em;" />
+        <div class="pin-numpad" id="pinNumpad">
+          <button type="button" data-pin-key="1">1</button>
+          <button type="button" data-pin-key="2">2</button>
+          <button type="button" data-pin-key="3">3</button>
+          <button type="button" data-pin-key="4">4</button>
+          <button type="button" data-pin-key="5">5</button>
+          <button type="button" data-pin-key="6">6</button>
+          <button type="button" data-pin-key="7">7</button>
+          <button type="button" data-pin-key="8">8</button>
+          <button type="button" data-pin-key="9">9</button>
+          <button type="button" data-pin-key="clear" class="pin-key-sub">ล้าง</button>
+          <button type="button" data-pin-key="0">0</button>
+          <button type="button" data-pin-key="back" class="pin-key-sub">⌫</button>
+        </div>
         <button type="button" class="btn-primary full-width" id="pinUnlockBtn">ปลดล็อก</button>
         <div id="pinUnlockError" class="form-error hidden">รหัส PIN ไม่ถูกต้องครับ</div>
       </div>
@@ -903,5 +1063,6 @@
   <script src="/i18n.js"></script>
   <script src="/app.js"></script>
   <script src="/v5.js"></script>
+  <script src="/v6.js"></script>
 </body>
 </html>

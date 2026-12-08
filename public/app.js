@@ -117,8 +117,12 @@ function formatDateLabel(isoStr) {
   return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
 }
 
-function openDataImageSafely(dataUrl) {
+function openDataImageSafely(dataUrl, caption = 'รูปภาพในแชท') {
   if (!dataUrl) return;
+  if (typeof window.ktOpenLightbox === 'function') {
+    window.ktOpenLightbox(dataUrl, caption);
+    return;
+  }
   fetch(dataUrl)
     .then((r) => r.blob())
     .then((blob) => {
@@ -521,6 +525,7 @@ function renderMessages() {
   }
 
   let lastDateLabel = '';
+  let prevRole = '';
 
   for (const m of currentMessages) {
     const dateLabel = formatDateLabel(m.createdAt);
@@ -530,11 +535,14 @@ function renderMessages() {
       pill.textContent = dateLabel;
       chatFeedEl.appendChild(pill);
       lastDateLabel = dateLabel;
+      prevRole = '';
     }
 
     const isUser = m.role === 'user';
+    const isGrouped = prevRole === m.role;
+    prevRole = m.role;
     const group = document.createElement('div');
-    group.className = `msg-group ${isUser ? 'outgoing' : 'incoming'}`;
+    group.className = `msg-group ${isUser ? 'outgoing' : 'incoming'}${isGrouped ? ' grouped' : ''}`;
     group.dataset.msgId = String(m.id);
 
     if (!isUser) {
@@ -551,7 +559,8 @@ function renderMessages() {
     line.className = 'msg-line';
 
     const bubble = document.createElement('div');
-    bubble.className = `bubble${m.isUnsent ? ' unsent' : ''}`;
+    const isPhotoOnly = !m.isUnsent && Boolean(m.imageData) && !m.content && !m.audioData;
+    bubble.className = `bubble${m.isUnsent ? ' unsent' : ''}${isPhotoOnly ? ' photo-only' : ''}`;
     if (m.isUnsent) {
       bubble.textContent = isUser
         ? 'คุณยกเลิกข้อความแล้ว'
@@ -711,6 +720,10 @@ async function selectPersona(personaId) {
 async function loadMessages(personaId, query = '') {
   const seq = ++loadMessagesSeq;
   emptyChatState.classList.add('hidden');
+  if (!query && !currentMessages.length) {
+    chatFeedEl.innerHTML =
+      '<div class="chat-skeleton"><div class="skel-bar left"></div><div class="skel-bar right"></div><div class="skel-bar left"></div></div>';
+  }
   const qs = query ? `?q=${encodeURIComponent(query)}` : '';
   const data = await api(`/api/personas/${personaId}/messages${qs}`);
   if (seq !== loadMessagesSeq || activePersonaId !== personaId) return;
@@ -1505,6 +1518,7 @@ function startVoiceCall({ isIncoming = false } = {}) {
   document.getElementById('callTranscript').textContent = '';
 
   openModal('voiceCallModal');
+  window.KidTeungV6?.requestWakeLock?.();
   if (window.KidTeungAudio) window.KidTeungAudio.playCallConnect();
   clearInterval(callTimerInterval);
   callTimerInterval = setInterval(updateCallTimer, 1000);
@@ -1533,6 +1547,7 @@ function hangupVoiceCall() {
   document.getElementById('callAvatarRing').classList.remove('active');
   document.getElementById('callWave')?.classList.add('hidden');
   if (wasActive && window.KidTeungAudio) window.KidTeungAudio.playCallEnd();
+  window.KidTeungV6?.releaseWakeLock?.();
   closeModal('voiceCallModal');
 }
 
@@ -1901,7 +1916,10 @@ function bindEvents() {
   document.getElementById('clearChatBtn').addEventListener('click', async () => {
     const p = getActivePersona();
     if (!p) return;
-    if (!confirm(`ต้องการล้างข้อความทั้งหมดในห้องแชทของ "${p.name}" ใช่ไหมครับ?`)) return;
+    const ok = await (window.ktConfirm
+      ? window.ktConfirm(`ต้องการล้างข้อความทั้งหมดในห้องแชทของ "${p.name}" ใช่ไหมครับ?`, 'ล้างห้องแชท')
+      : Promise.resolve(confirm(`ต้องการล้างข้อความทั้งหมดในห้องแชทของ "${p.name}" ใช่ไหมครับ?`)));
+    if (!ok) return;
     await api(`/api/personas/${p.id}/messages`, { method: 'DELETE' });
     currentMessages = [];
     renderMessages();
@@ -2010,7 +2028,10 @@ function bindEvents() {
   document.getElementById('deletePersonaBtn').addEventListener('click', async () => {
     const id = document.getElementById('personaIdInput').value;
     if (!id) return;
-    if (!confirm('ต้องการลบรายชื่อและประวัติแชททั้งหมดของคนนี้ใช่ไหมครับ?')) return;
+    const ok = await (window.ktConfirm
+      ? window.ktConfirm('ต้องการลบรายชื่อและประวัติแชททั้งหมดของคนนี้ใช่ไหมครับ?', 'ลบรายชื่อ')
+      : Promise.resolve(confirm('ต้องการลบรายชื่อและประวัติแชททั้งหมดของคนนี้ใช่ไหมครับ?')));
+    if (!ok) return;
     await api(`/api/personas/${id}`, { method: 'DELETE' });
     closeModal('personaModal');
     await loadPersonas(false);
@@ -2310,9 +2331,10 @@ function bindEvents() {
   });
 
   document.getElementById('deleteAccountBtn').addEventListener('click', async () => {
-    if (!confirm('ยืนยันลบบัญชีและข้อมูลแชททั้งหมดของคุณอย่างถาวรใช่ไหมครับ? (ไม่สามารถกู้คืนได้)')) {
-      return;
-    }
+    const ok = await (window.ktConfirm
+      ? window.ktConfirm('ยืนยันลบบัญชีและข้อมูลแชททั้งหมดของคุณอย่างถาวรใช่ไหมครับ? (ไม่สามารถกู้คืนได้)', 'ลบบัญชีถาวร')
+      : Promise.resolve(confirm('ยืนยันลบบัญชีและข้อมูลแชททั้งหมดของคุณอย่างถาวรใช่ไหมครับ? (ไม่สามารถกู้คืนได้)')));
+    if (!ok) return;
     await api('/api/auth/account', { method: 'DELETE' });
     closeModal('profileModal');
     enterLanding();
@@ -2378,14 +2400,13 @@ async function handleInstallApp() {
   }
 
   const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if (isIOS) {
-    alert(
-      'วิธีติดตั้งลง iPhone / iPad:\n1. แตะปุ่ม "แชร์" (สี่เหลี่ยมมีลูกศรชี้ขึ้น) ด้านล่างของ Safari\n2. เลื่อนลงแล้วแตะ "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)\n3. กด "เพิ่ม" ก็จะได้ไอคอนแอป คิดถึง บนหน้าจอเลยครับ'
-    );
+  const guide = isIOS
+    ? 'วิธีติดตั้งลง iPhone / iPad:\n1. แตะปุ่ม "แชร์" ด้านล่างของ Safari\n2. เลื่อนลงแล้วแตะ "เพิ่มไปยังหน้าจอโฮม" (Add to Home Screen)\n3. กด "เพิ่ม" ก็จะได้ไอคอนแอป คิดถึง บนหน้าจอเลยครับ'
+    : 'วิธีติดตั้งลงมือถือ Android / Chrome:\n1. แตะจุด 3 จุด (⋮) มุมขวาบนของเบราว์เซอร์\n2. แตะ "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก" (Add to Home screen)\nแอปจะเปิดเต็มจอเหมือนแอปจริงเลยครับ';
+  if (window.ktAlert) {
+    await window.ktAlert(guide, 'ติดตั้งแอปลงมือถือ');
   } else {
-    alert(
-      'วิธีติดตั้งลงมือถือ Android / Chrome:\n1. แตะจุด 3 จุด (⋮) มุมขวาบนของเบราว์เซอร์\n2. แตะ "ติดตั้งแอป" หรือ "เพิ่มลงหน้าจอหลัก" (Add to Home screen)\nแอปจะเปิดเต็มจอเหมือนแอปจริงเลยครับ'
-    );
+    alert(guide);
   }
 }
 
