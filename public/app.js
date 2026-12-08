@@ -156,37 +156,20 @@ function playTone(ctx, { freq, endFreq, start, duration, type = 'sine', volume =
 function playChime(type = 'receive', styleOverride = null) {
   if (!soundEnabled && !styleOverride) return;
   try {
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
     const style = styleOverride || soundStyle;
-
     if (type === 'send') {
-      // Crisp Messenger/LINE bubble-pop when sending a message
-      playTone(ctx, { freq: 300, endFreq: 740, start: now, duration: 0.05, type: 'sine', volume: 0.08 });
-      playTone(ctx, { freq: 1100, endFreq: 620, start: now + 0.008, duration: 0.03, type: 'triangle', volume: 0.035 });
+      if (window.KidTeungAudio) return window.KidTeungAudio.playSend();
       return;
     }
-
     if (style === 'custom' && customSoundData) {
       const a = new Audio(customSoundData);
       a.volume = 0.9;
       a.play().catch(() => {});
       return;
     }
-
-    if (style === 'messenger') {
-      // Iconic Messenger-like snappy "Pop-Ding!" (quick pitch-up bubble pop + bright bell ping)
-      playTone(ctx, { freq: 440, endFreq: 880, start: now, duration: 0.048, type: 'sine', volume: 0.14 });
-      playTone(ctx, { freq: 1320, endFreq: 1760, start: now + 0.012, duration: 0.04, type: 'triangle', volume: 0.05 });
-      playTone(ctx, { freq: 1174.66, start: now + 0.058, duration: 0.19, type: 'sine', volume: 0.15 });
-      playTone(ctx, { freq: 2349.32, start: now + 0.058, duration: 0.11, type: 'sine', volume: 0.045 });
-    } else {
-      // Iconic LINE-like crisp staccato two-note "ตึ๊ง-ดึง!" (bright xylophone/bell chime)
-      playTone(ctx, { freq: 1046.5, start: now, duration: 0.095, type: 'sine', volume: 0.14 });
-      playTone(ctx, { freq: 2093.0, start: now, duration: 0.06, type: 'triangle', volume: 0.05 });
-      playTone(ctx, { freq: 1567.98, start: now + 0.075, duration: 0.21, type: 'sine', volume: 0.15 });
-      playTone(ctx, { freq: 3135.96, start: now + 0.075, duration: 0.11, type: 'triangle', volume: 0.045 });
+    if (window.KidTeungAudio) {
+      if (style === 'messenger') return window.KidTeungAudio.playMessengerReceive();
+      return window.KidTeungAudio.playLineReceive();
     }
   } catch {
     // Ignore browser autoplay restrictions
@@ -1290,26 +1273,16 @@ function unlockCallAudio() {
 function playRingtoneOnce() {
   if (!soundEnabled) return;
   try {
-    const ctx = getAudioCtx();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // Warm C-major marimba arpeggio
-    notes.forEach((freq, idx) => {
-      playTone(ctx, {
-        freq,
-        start: now + idx * 0.14,
-        duration: 0.24,
-        type: 'triangle',
-        volume: 0.09,
-      });
-    });
+    if (window.KidTeungAudio) {
+      window.KidTeungAudio.playMessengerRingtone();
+    }
   } catch {}
 }
 
 function startRingtone() {
   stopRingtone();
   playRingtoneOnce();
-  ringtoneTimer = setInterval(playRingtoneOnce, 2200);
+  ringtoneTimer = setInterval(playRingtoneOnce, 2500);
 }
 
 function stopRingtone() {
@@ -1328,6 +1301,13 @@ function showIncomingCall(payload) {
     name: payload.personaName,
     avatar_data: payload.avatarData,
   });
+  const incScreen = document.querySelector('#incomingCallModal .call-screen');
+  if (incScreen) {
+    incScreen.style.setProperty(
+      '--call-bg-img',
+      payload.avatarData ? `url("${payload.avatarData}")` : 'none'
+    );
+  }
   openModal('incomingCallModal');
   startRingtone();
   showDesktopNotification(
@@ -1446,6 +1426,13 @@ function startVoiceCall({ isIncoming = false } = {}) {
   document.getElementById('callTimer').textContent = '00:00';
   document.getElementById('callPersonaName').textContent = p.name;
   renderAvatar(document.getElementById('callAvatar'), p);
+  const callScreen = document.querySelector('#voiceCallModal .call-screen');
+  if (callScreen) {
+    callScreen.style.setProperty(
+      '--call-bg-img',
+      p.avatar_data ? `url("${p.avatar_data}")` : 'none'
+    );
+  }
   document.getElementById('callStatusText').textContent = isIncoming
     ? 'กำลังรับสาย...'
     : p.voice_sample_name
@@ -1454,7 +1441,7 @@ function startVoiceCall({ isIncoming = false } = {}) {
   document.getElementById('callTranscript').textContent = '';
 
   openModal('voiceCallModal');
-  if (!isIncoming) playChime('receive');
+  if (window.KidTeungAudio) window.KidTeungAudio.playCallConnect();
   clearInterval(callTimerInterval);
   callTimerInterval = setInterval(updateCallTimer, 1000);
 }
@@ -1476,6 +1463,7 @@ function hangupVoiceCall() {
   document.getElementById('callMicLabel').textContent = 'กดพูด';
   document.getElementById('callAvatarRing').classList.remove('active');
   document.getElementById('callWave')?.classList.add('hidden');
+  if (window.KidTeungAudio) window.KidTeungAudio.playCallEnd();
   closeModal('voiceCallModal');
 }
 
