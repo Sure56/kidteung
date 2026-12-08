@@ -81,14 +81,24 @@ function pushUserEvent(userId, eventName, payload) {
 
 async function getPersonaMemoryFacts(personaId, userId) {
   const rows = await dbAll(
-    'SELECT id, fact_enc, created_at FROM persona_memories WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 25',
+    'SELECT id, fact_enc, created_at FROM persona_memories WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT 35',
     [personaId, userId]
   );
-  return rows.map((r) => ({
-    id: r.id,
-    fact: decryptText(r.fact_enc),
-    createdAt: r.created_at,
-  })).filter((r) => r.fact);
+  return rows
+    .reverse()
+    .map((r) => ({
+      id: r.id,
+      fact: decryptText(r.fact_enc),
+      createdAt: r.created_at,
+    }))
+    .filter((r) => r.fact);
+}
+
+function sanitizeImageDataUrl(val, maxLen = 1_800_000) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (!/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(s)) return '';
+  return s.slice(0, maxLen);
 }
 
 async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = false, forcePhoto = false } = {}) {
@@ -326,7 +336,7 @@ function parseCookies(req) {
 
 function readJsonBody(req, limitBytes = 6 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
     let size = 0;
     req.on('data', (chunk) => {
       size += chunk.length;
@@ -335,10 +345,11 @@ function readJsonBody(req, limitBytes = 6 * 1024 * 1024) {
         req.destroy();
         return;
       }
-      raw += chunk.toString('utf8');
+      chunks.push(chunk);
     });
     req.on('end', () => {
       try {
+        const raw = Buffer.concat(chunks).toString('utf8');
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
         reject(new Error('รูปแบบข้อมูลไม่ถูกต้อง (Invalid JSON)'));
@@ -572,7 +583,8 @@ async function handleApi(req, res, urlObj) {
       res,
       201,
       { user: serializeUser(user) },
-      { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)) }
+      { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), req) },
+      req
     );
   }
 
@@ -600,7 +612,8 @@ async function handleApi(req, res, urlObj) {
       res,
       200,
       { user: serializeUser(user) },
-      { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000)) }
+      { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), req) },
+      req
     );
   }
 
@@ -609,7 +622,7 @@ async function handleApi(req, res, urlObj) {
     if (cookies.kt_session) {
       await dbRun('DELETE FROM sessions WHERE token = ?', [cookies.kt_session]);
     }
-    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0) });
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0, req) }, req);
   }
 
   if (method === 'GET' && pathname === '/api/auth/me') {
@@ -634,18 +647,20 @@ async function handleApi(req, res, urlObj) {
     if (!sseClients.has(user.id)) sseClients.set(user.id, new Set());
     sseClients.get(user.id).add(res);
 
-    const enabled = await dbAll(
-      'SELECT id, proactive_frequency, next_proactive_at FROM personas WHERE user_id = ? AND proactive_enabled = 1',
-      [user.id]
-    );
-    for (const p of enabled) {
-      if (!Number(p.next_proactive_at || 0)) {
-        await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
-          computeNextProactiveAt(p.proactive_frequency),
-          p.id,
-        ]);
+    try {
+      const enabled = await dbAll(
+        'SELECT id, proactive_frequency, next_proactive_at FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+        [user.id]
+      );
+      for (const p of enabled) {
+        if (!Number(p.next_proactive_at || 0)) {
+          await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
+            computeNextProactiveAt(p.proactive_frequency),
+            p.id,
+          ]);
+        }
       }
-    }
+    } catch {}
 
     const heartbeat = setInterval(() => {
       try {
@@ -760,7 +775,7 @@ async function handleApi(req, res, urlObj) {
 
   if (method === 'DELETE' && pathname === '/api/auth/account') {
     await dbRun('DELETE FROM users WHERE id = ?', [user.id]);
-    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0) });
+    return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0, req) }, req);
   }
 
   if (method === 'POST' && pathname === '/api/feedback') {
@@ -881,7 +896,7 @@ async function handleApi(req, res, urlObj) {
         user.id,
         name,
         String(body.relationship || 'คนที่คิดถึง').trim().slice(0, 60),
-        String(body.avatar_data || '').slice(0, 1_500_000),
+        sanitizeImageDataUrl(body.avatar_data, 1_500_000),
         String(body.avatar_analysis || '').trim().slice(0, 500),
         String(body.self_pronoun || 'เรา').trim().slice(0, 30),
         String(body.user_pronoun || user.nickname || 'เธอ').trim().slice(0, 30),
@@ -968,7 +983,9 @@ async function handleApi(req, res, urlObj) {
         [
           String(body.name ?? persona.name).trim().slice(0, 60),
           String(body.relationship ?? persona.relationship).trim().slice(0, 60),
-          String(body.avatar_data ?? persona.avatar_data).slice(0, 1_500_000),
+          body.avatar_data !== undefined
+            ? sanitizeImageDataUrl(body.avatar_data, 1_500_000)
+            : String(persona.avatar_data || ''),
           String(body.avatar_analysis ?? persona.avatar_analysis).trim().slice(0, 500),
           String(body.self_pronoun ?? persona.self_pronoun).trim().slice(0, 30),
           String(body.user_pronoun ?? persona.user_pronoun).trim().slice(0, 30),
@@ -1085,8 +1102,8 @@ async function handleApi(req, res, urlObj) {
       }
       const body = await readJsonBody(req);
       const content = String(body.content || '').trim();
-      const imageData = String(body.imageData || '').slice(0, 1_800_000);
-      const audioData = String(body.audioData || '').slice(0, 2_500_000);
+      const imageData = sanitizeImageDataUrl(body.imageData, 1_800_000);
+      const audioData = String(body.audioData || '').slice(0, 3_200_000);
       if (!content && !imageData && !audioData) {
         return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อความ แนบรูป หรืออัดเสียงก่อนส่งครับ' });
       }
@@ -1118,12 +1135,6 @@ async function handleApi(req, res, urlObj) {
           persona,
         });
         replyPhotoData = reqPhoto.imageData || '';
-        if (replyPhotoData) {
-          historyMessages.push({
-            role: 'user',
-            content: '[หมายเหตุระบบ: คุณได้แนบรูปถ่ายที่ผู้ใช้ขอส่งไปพร้อมข้อความนี้แล้ว ให้พูดคุยถึงรูปนี้อย่างเป็นธรรมชาติ เหมือนคุณเพิ่งถ่ายส่งให้ดู ห้ามบอกว่าส่งรูปไม่เป็นหรือส่งไม่ได้]',
-          });
-        }
       }
 
       let aiResult;
@@ -1134,6 +1145,7 @@ async function handleApi(req, res, urlObj) {
           persona,
           historyMessages,
           longTermMemories: memoryTexts,
+          photoAttached: Boolean(replyPhotoData),
         });
       } catch (err) {
         return sendJson(res, 502, {
@@ -1491,7 +1503,11 @@ const server = http.createServer(async (req, res) => {
       await initDb();
       await handleApi(req, res, urlObj);
     } catch (err) {
-      sendJson(res, 500, { error: err.message || 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' });
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: err.message || 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' }, {}, req);
+      } else {
+        try { res.end(); } catch {}
+      }
     }
     return;
   }

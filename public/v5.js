@@ -100,8 +100,10 @@ document.querySelectorAll('#personaTemplateChips .wp-chip').forEach((btn) => {
 
 // 2. Zero-friction Guest Try on Landing Page (up to 5 real messages without registering!)
 let guestCount = Number(localStorage.getItem('kt_guest_count') || 0);
+let guestBusy = false;
 document.getElementById('guestChatForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (guestBusy) return;
   const input = document.getElementById('guestChatInput');
   const sendBtn = document.getElementById('guestSendBtn');
   const demoMessages = document.getElementById('demoMessages');
@@ -113,64 +115,69 @@ document.getElementById('guestChatForm')?.addEventListener('submit', async (e) =
     return openAuthModal('register');
   }
 
+  guestBusy = true;
   input.value = '';
   sendBtn.disabled = true;
-  const nowTime = formatTime(new Date().toISOString());
+  try {
+    const nowTime = formatTime(new Date().toISOString());
 
-  const outGroup = document.createElement('div');
-  outGroup.className = 'msg-group outgoing';
-  outGroup.innerHTML = `
-    <div class="msg-stack">
-      <div class="msg-line">
-        <div class="time-col">
-          <span class="read-mark hidden">อ่านแล้ว</span>
-          <span class="time-stamp">${nowTime}</span>
+    const outGroup = document.createElement('div');
+    outGroup.className = 'msg-group outgoing';
+    outGroup.innerHTML = `
+      <div class="msg-stack">
+        <div class="msg-line">
+          <div class="time-col">
+            <span class="read-mark hidden">อ่านแล้ว</span>
+            <span class="time-stamp">${nowTime}</span>
+          </div>
+          <div class="bubble">${escapeHtml(text)}</div>
         </div>
-        <div class="bubble">${escapeHtml(text)}</div>
-      </div>
-    </div>`;
-  demoMessages.appendChild(outGroup);
-  demoMessages.scrollTop = demoMessages.scrollHeight;
-  playChime('send');
+      </div>`;
+    demoMessages.appendChild(outGroup);
+    demoMessages.scrollTop = demoMessages.scrollHeight;
+    playChime('send');
 
-  const reqPromise = api('/api/guest/chat', {
-    method: 'POST',
-    body: JSON.stringify({ message: text }),
-  }).catch((err) => ({ reply: err.message }));
+    const reqPromise = api('/api/guest/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message: text }),
+    }).catch((err) => ({ reply: err.message }));
 
-  await sleep(800);
-  outGroup.querySelector('.read-mark')?.classList.remove('hidden');
-  await sleep(500);
+    await sleep(800);
+    outGroup.querySelector('.read-mark')?.classList.remove('hidden');
+    await sleep(500);
 
-  const typingGroup = document.createElement('div');
-  typingGroup.className = 'msg-group incoming';
-  typingGroup.innerHTML = `<div class="avatar-circle xs">ยาย</div><div class="typing-bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
-  demoMessages.appendChild(typingGroup);
-  demoMessages.scrollTop = demoMessages.scrollHeight;
+    const typingGroup = document.createElement('div');
+    typingGroup.className = 'msg-group incoming';
+    typingGroup.innerHTML = `<div class="avatar-circle xs">ยาย</div><div class="typing-bubble"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
+    demoMessages.appendChild(typingGroup);
+    demoMessages.scrollTop = demoMessages.scrollHeight;
 
-  const data = await reqPromise;
-  await sleep(1400);
-  typingGroup.remove();
+    const data = await reqPromise;
+    await sleep(1400);
+    typingGroup.remove();
 
-  const inGroup = document.createElement('div');
-  inGroup.className = 'msg-group incoming';
-  inGroup.innerHTML = `
-    <div class="avatar-circle xs">ยาย</div>
-    <div class="msg-stack">
-      <div class="msg-line">
-        <div class="bubble">${escapeHtml(data.reply || 'ยายรับฟังอยู่นะลูก')}</div>
-        <span class="time-stamp">${formatTime(new Date().toISOString())}</span>
-      </div>
-    </div>`;
-  demoMessages.appendChild(inGroup);
-  demoMessages.scrollTop = demoMessages.scrollHeight;
-  playChime('receive');
+    const inGroup = document.createElement('div');
+    inGroup.className = 'msg-group incoming';
+    inGroup.innerHTML = `
+      <div class="avatar-circle xs">ยาย</div>
+      <div class="msg-stack">
+        <div class="msg-line">
+          <div class="bubble">${escapeHtml(data.reply || 'ยายรับฟังอยู่นะลูก')}</div>
+          <span class="time-stamp">${formatTime(new Date().toISOString())}</span>
+        </div>
+      </div>`;
+    demoMessages.appendChild(inGroup);
+    demoMessages.scrollTop = demoMessages.scrollHeight;
+    playChime('receive');
 
-  guestCount += 1;
-  localStorage.setItem('kt_guest_count', String(guestCount));
-  sendBtn.disabled = false;
-  if (guestCount === 5) {
-    showToast('ชอบไหมครับ? สมัครสมาชิกฟรีเพื่อสร้างห้องแชทของคุณเองได้เลย');
+    guestCount += 1;
+    localStorage.setItem('kt_guest_count', String(guestCount));
+    if (guestCount === 5) {
+      showToast('ชอบไหมครับ? สมัครสมาชิกฟรีเพื่อสร้างห้องแชทของคุณเองได้เลย');
+    }
+  } finally {
+    guestBusy = false;
+    sendBtn.disabled = false;
   }
 });
 
@@ -379,15 +386,25 @@ async function loadStarredQuotes() {
 
 // 1-Minute Breathing Calm
 let breatheTimer = null;
+function stopBreathing() {
+  if (breatheTimer) {
+    clearInterval(breatheTimer);
+    breatheTimer = null;
+  }
+  const circle = document.getElementById('breatheCircle');
+  const btn = document.getElementById('toggleBreatheBtn');
+  if (circle) {
+    circle.classList.remove('inhale', 'exhale');
+    circle.textContent = 'หายใจเข้า';
+  }
+  if (btn) btn.textContent = 'เริ่มพักหายใจ';
+}
+
 document.getElementById('toggleBreatheBtn')?.addEventListener('click', () => {
   const circle = document.getElementById('breatheCircle');
   const btn = document.getElementById('toggleBreatheBtn');
   if (breatheTimer) {
-    clearInterval(breatheTimer);
-    breatheTimer = null;
-    circle.classList.remove('inhale', 'exhale');
-    circle.textContent = 'หายใจเข้า';
-    btn.textContent = 'เริ่มพักหายใจ';
+    stopBreathing();
     return;
   }
   btn.textContent = 'หยุด';
@@ -410,7 +427,7 @@ document.getElementById('toggleBreatheBtn')?.addEventListener('click', () => {
   breatheTimer = setInterval(runPhase, 3500);
 });
 
-// 5. 4-Digit App PIN Lock (local device privacy)
+// 5. 4-Digit App PIN Lock (local device privacy — only locks inside logged-in app!)
 function hashPin(pin) {
   return btoa(`kt_pin_v5:${pin}`);
 }
@@ -436,7 +453,7 @@ document.getElementById('clearPinBtn')?.addEventListener('click', () => {
   showToast('ปิดรหัสล็อกแอปแล้วครับ');
 });
 
-document.getElementById('pinUnlockBtn')?.addEventListener('click', () => {
+function attemptPinUnlock() {
   const input = document.getElementById('pinUnlockInput');
   const err = document.getElementById('pinUnlockError');
   const saved = localStorage.getItem('kt_pin_hash');
@@ -447,10 +464,26 @@ document.getElementById('pinUnlockBtn')?.addEventListener('click', () => {
   } else {
     err.classList.remove('hidden');
   }
+}
+
+document.getElementById('pinUnlockBtn')?.addEventListener('click', attemptPinUnlock);
+document.getElementById('pinUnlockInput')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') attemptPinUnlock();
 });
 
-// Check PIN lock on initial load if set
-if (localStorage.getItem('kt_pin_hash')) {
-  document.getElementById('pinLockOverlay')?.classList.remove('hidden');
-}
+// Export lifecycle helpers so app.js can cleanly stop audio/timers on logout or incoming call
+window.KidTeungV5 = {
+  stopAmbientSound() {
+    stopAmbientSound();
+    document.querySelectorAll('[data-ambient]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ambient === 'off');
+    });
+  },
+  stopBreathing,
+  checkPinLock() {
+    if (localStorage.getItem('kt_pin_hash')) {
+      document.getElementById('pinLockOverlay')?.classList.remove('hidden');
+    }
+  },
+};
 updatePinStatusUI();

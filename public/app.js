@@ -117,13 +117,28 @@ function formatDateLabel(isoStr) {
   return d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
 }
 
+function openDataImageSafely(dataUrl) {
+  if (!dataUrl) return;
+  fetch(dataUrl)
+    .then((r) => r.blob())
+    .then((blob) => {
+      const objUrl = URL.createObjectURL(blob);
+      window.open(objUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(objUrl), 60_000);
+    })
+    .catch(() => {});
+}
+
 function renderAvatar(el, persona) {
   if (!el) return;
-  if (persona && persona.avatar_data) {
-    el.innerHTML = `<img src="${persona.avatar_data}" alt="${escapeHtml(persona.name)}" />`;
+  el.textContent = '';
+  if (persona && persona.avatar_data && /^data:image\//i.test(persona.avatar_data)) {
+    const img = document.createElement('img');
+    img.src = persona.avatar_data;
+    img.alt = persona.name || 'avatar';
+    el.appendChild(img);
   } else {
-    const label = persona?.name ? persona.name.trim().slice(0, 2) : 'ค';
-    el.textContent = label;
+    el.textContent = persona?.name ? persona.name.trim().slice(0, 2) : 'ค';
   }
 }
 
@@ -209,7 +224,7 @@ async function api(url, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && currentUser && !url.startsWith('/api/auth/')) {
-      document.querySelectorAll('.modal-overlay').forEach((m) => m.classList.add('hidden'));
+      document.querySelectorAll('.modal-overlay:not(#pinLockOverlay)').forEach((m) => m.classList.add('hidden'));
       enterLanding();
       openAuthModal('login');
     }
@@ -331,7 +346,10 @@ function openModal(id) {
   document.getElementById(id).classList.remove('hidden');
 }
 function closeModal(id) {
-  document.getElementById(id).classList.add('hidden');
+  document.getElementById(id)?.classList.add('hidden');
+  if (id === 'healingModal') {
+    window.KidTeungV5?.stopBreathing?.();
+  }
 }
 document.querySelectorAll('.close-modal').forEach((btn) => {
   btn.addEventListener('click', () => closeModal(btn.dataset.close));
@@ -544,7 +562,7 @@ function renderMessages() {
         img.src = m.imageData;
         img.alt = 'รูปภาพในแชท';
         img.className = 'bubble-photo';
-        img.addEventListener('click', () => window.open(m.imageData, '_blank'));
+        img.addEventListener('click', () => openDataImageSafely(m.imageData));
         bubble.appendChild(img);
       }
       if (m.audioData) {
@@ -675,9 +693,12 @@ async function loadPersonas(keepSelection = true) {
   }
 }
 
+let loadMessagesSeq = 0;
+
 async function selectPersona(personaId) {
   activePersonaId = personaId;
   unreadCounts.delete(personaId);
+  typingIndicator.classList.add('hidden');
   searchBar.classList.add('hidden');
   searchInput.value = '';
   renderContacts();
@@ -688,8 +709,11 @@ async function selectPersona(personaId) {
 }
 
 async function loadMessages(personaId, query = '') {
+  const seq = ++loadMessagesSeq;
+  emptyChatState.classList.add('hidden');
   const qs = query ? `?q=${encodeURIComponent(query)}` : '';
   const data = await api(`/api/personas/${personaId}/messages${qs}`);
+  if (seq !== loadMessagesSeq || activePersonaId !== personaId) return;
   currentMessages = data.messages || [];
   renderMessages();
 }
@@ -762,7 +786,9 @@ async function handleSendMessage(e) {
 
     if (activePersonaId === targetPersonaId) {
       currentMessages = currentMessages.filter((m) => m.id !== tempMsg.id);
-      currentMessages.push(result.data.userMessage);
+      if (result.data.userMessage && !currentMessages.some((m) => m.id === result.data.userMessage.id)) {
+        currentMessages.push(result.data.userMessage);
+      }
     }
 
     for (let i = 0; i < replyList.length; i++) {
@@ -854,7 +880,9 @@ async function handleUnsendMessage(msgId) {
       }
 
       if (activePersonaId === targetPersonaId) {
-        currentMessages.push(result.data.reactionMessage);
+        if (!currentMessages.some((m) => m.id === result.data.reactionMessage.id)) {
+          currentMessages.push(result.data.reactionMessage);
+        }
         renderMessages();
         playChime('receive');
       }
@@ -926,6 +954,10 @@ function openPersonaModal(persona = null) {
     : 'ยังไม่ได้อัปโหลดไฟล์เสียง';
 
   pendingAvatarData = persona?.avatar_data || '';
+  const avFile = document.getElementById('personaAvatarFile');
+  if (avFile) avFile.value = '';
+  const vFile = document.getElementById('personaVoiceFile');
+  if (vFile) vFile.value = '';
   renderAvatar(document.getElementById('personaAvatarPreview'), {
     name: persona?.name || 'ค',
     avatar_data: pendingAvatarData,
@@ -1094,7 +1126,9 @@ async function sendVoiceNotePayload(audioDataUrl) {
 
     if (activePersonaId === targetPersonaId) {
       currentMessages = currentMessages.filter((m) => m.id !== tempMsg.id);
-      currentMessages.push(result.data.userMessage);
+      if (result.data.userMessage && !currentMessages.some((m) => m.id === result.data.userMessage.id)) {
+        currentMessages.push(result.data.userMessage);
+      }
     }
 
     for (let i = 0; i < replyList.length; i++) {
@@ -1112,6 +1146,12 @@ async function sendVoiceNotePayload(audioDataUrl) {
         renderMessages();
         playChime('receive');
       }
+    }
+    const lastB = replyList[replyList.length - 1];
+    const p = personas.find((item) => item.id === targetPersonaId);
+    if (p && lastB) {
+      p.lastMessagePreview = (lastB.content || '').slice(0, 50);
+      renderContacts();
     }
   } catch (err) {
     showToast(err.message);
@@ -1158,7 +1198,7 @@ async function toggleVoiceNoteRecording() {
 
       if (recordingCanceled || !recordedChunks.length) return;
       const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-      if (blob.size > 2.2 * 1024 * 1024) {
+      if (blob.size > 1.8 * 1024 * 1024) {
         return showToast('ข้อความเสียงยาวเกินไป ลองอัดให้สั้นลงนิดนึงนะครับ');
       }
       const reader = new FileReader();
@@ -1294,8 +1334,13 @@ function stopRingtone() {
   }
 }
 
+let resolvePendingCallAudio = null;
+
 function showIncomingCall(payload) {
-  if (callActive || !payload) return;
+  if (callActive || incomingCallData || !payload) return;
+  const pinLocked = !document.getElementById('pinLockOverlay')?.classList.contains('hidden');
+  if (pinLocked) return;
+  window.KidTeungV5?.stopAmbientSound?.();
   incomingCallData = payload;
   document.getElementById('incomingCallName').textContent = payload.personaName || 'คนที่คิดถึง';
   document.getElementById('incomingCallRel').textContent = `${payload.relationship || 'คนสำคัญ'} • กำลังโทรหาคุณ...`;
@@ -1350,6 +1395,11 @@ async function acceptIncomingCall() {
       callSessionHistory.push({ role: 'assistant', content: greetText });
       transcriptEl.textContent = `${target.personaName}: "${greetText}"`;
       await playCallAudio(res.audioDataUrl, greetText);
+      const handsFree = document.getElementById('callHandsFreeToggle')?.checked;
+      if (handsFree && callActive && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+        await sleep(600);
+        if (callActive && !speechRecognition) toggleCallMic();
+      }
     }
   } catch (err) {
     if (callActive) statusEl.textContent = `รับสายแล้ว กดปุ่มไมค์พูดได้เลยครับ`;
@@ -1365,6 +1415,10 @@ async function playCallAudio(audioDataUrl, fallbackText) {
   statusEl.textContent = audioDataUrl ? 'กำลังพูด (เสียง Gemini TTS)...' : 'กำลังพูด...';
 
   let playedRealAudio = false;
+  if (resolvePendingCallAudio) {
+    resolvePendingCallAudio();
+    resolvePendingCallAudio = null;
+  }
   if (audioDataUrl && callActive) {
     try {
       const player = document.getElementById('callAudioPlayer');
@@ -1373,14 +1427,22 @@ async function playCallAudio(audioDataUrl, fallbackText) {
         player.src = audioDataUrl;
         player.volume = 1;
         await new Promise((resolve, reject) => {
+          resolvePendingCallAudio = resolve;
           player.onended = () => {
+            resolvePendingCallAudio = null;
             playedRealAudio = true;
             resolve();
           };
-          player.onerror = reject;
+          player.onerror = (e) => {
+            resolvePendingCallAudio = null;
+            reject(e);
+          };
           const playPromise = player.play();
           if (playPromise) {
-            playPromise.catch(reject);
+            playPromise.catch((e) => {
+              resolvePendingCallAudio = null;
+              reject(e);
+            });
           }
         });
       }
@@ -1420,6 +1482,7 @@ function startVoiceCall({ isIncoming = false } = {}) {
   const p = getActivePersona();
   if (!p) return showToast('กรุณาเลือกห้องแชทก่อนโทรครับ');
 
+  window.KidTeungV5?.stopAmbientSound?.();
   unlockCallAudio();
   callActive = true;
   callSeconds = 0;
@@ -1448,8 +1511,13 @@ function startVoiceCall({ isIncoming = false } = {}) {
 }
 
 function hangupVoiceCall() {
+  const wasActive = callActive;
   callActive = false;
   clearInterval(callTimerInterval);
+  if (resolvePendingCallAudio) {
+    resolvePendingCallAudio();
+    resolvePendingCallAudio = null;
+  }
   if (speechRecognition) {
     try { speechRecognition.stop(); } catch {}
     speechRecognition = null;
@@ -1464,7 +1532,7 @@ function hangupVoiceCall() {
   document.getElementById('callMicLabel').textContent = 'กดพูด';
   document.getElementById('callAvatarRing').classList.remove('active');
   document.getElementById('callWave')?.classList.add('hidden');
-  if (window.KidTeungAudio) window.KidTeungAudio.playCallEnd();
+  if (wasActive && window.KidTeungAudio) window.KidTeungAudio.playCallEnd();
   closeModal('voiceCallModal');
 }
 
@@ -1521,10 +1589,14 @@ async function openAlbumModal() {
     for (const item of photos) {
       const card = document.createElement('div');
       card.className = 'album-card';
-      card.innerHTML = `<img src="${item.imageData}" alt="รูปภาพ" /><span>${escapeHtml(
-        item.caption || formatDateLabel(item.createdAt)
-      )}</span>`;
-      card.addEventListener('click', () => window.open(item.imageData, '_blank'));
+      const img = document.createElement('img');
+      img.src = item.imageData;
+      img.alt = 'รูปภาพ';
+      const cap = document.createElement('span');
+      cap.textContent = item.caption || formatDateLabel(item.createdAt);
+      card.appendChild(img);
+      card.appendChild(cap);
+      card.addEventListener('click', () => openDataImageSafely(item.imageData));
       grid.appendChild(card);
     }
   } catch (err) {
@@ -1580,7 +1652,14 @@ function toggleCallMic() {
     micLabel.textContent = 'กดพูด';
     speechRecognition = null;
   };
-  speechRecognition.start();
+  try {
+    speechRecognition.start();
+  } catch {
+    micBtn.classList.remove('listening');
+    micLabel.textContent = 'กดพูด';
+    statusEl.textContent = 'ไม่สามารถเปิดไมค์ได้ กรุณาอนุญาตการใช้ไมโครโฟน';
+    speechRecognition = null;
+  }
 }
 
 // ================= REAL-TIME PROACTIVE SSE STREAM =================
@@ -1699,11 +1778,19 @@ async function enterApp(user) {
   updateDemoBadge();
   await loadPersonas(false);
   connectEventStream();
+  window.KidTeungV5?.checkPinLock?.();
 }
 
 function enterLanding() {
   disconnectEventStream();
+  stopRingtone();
+  if (callActive) hangupVoiceCall();
+  window.KidTeungV5?.stopAmbientSound?.();
+  window.KidTeungV5?.stopBreathing?.();
   unreadCounts.clear();
+  activePersonaId = null;
+  personas = [];
+  currentMessages = [];
   currentUser = null;
   appView.classList.add('hidden');
   landingView.classList.remove('hidden');
@@ -1771,21 +1858,44 @@ function bindEvents() {
     sidebar.classList.remove('mobile-hidden');
   });
 
-  document.getElementById('toggleSearchBtn').addEventListener('click', () => {
-    searchBar.classList.toggle('hidden');
-    if (!searchBar.classList.contains('hidden')) searchInput.focus();
-  });
-  document.getElementById('clearSearchBtn').addEventListener('click', async () => {
+  let searchTimer;
+  const closeAndResetSearch = async () => {
+    clearTimeout(searchTimer);
+    const hadQuery = Boolean(searchInput.value.trim());
     searchBar.classList.add('hidden');
     searchInput.value = '';
-    if (activePersonaId) await loadMessages(activePersonaId);
+    if (activePersonaId && hadQuery) await loadMessages(activePersonaId, '');
+  };
+  document.getElementById('toggleSearchBtn').addEventListener('click', () => {
+    if (searchBar.classList.contains('hidden')) {
+      searchBar.classList.remove('hidden');
+      searchInput.focus();
+    } else {
+      closeAndResetSearch();
+    }
   });
-  let searchTimer;
+  document.getElementById('clearSearchBtn').addEventListener('click', async () => {
+    clearTimeout(searchTimer);
+    searchBar.classList.add('hidden');
+    searchInput.value = '';
+    if (activePersonaId) await loadMessages(activePersonaId, '');
+  });
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      if (activePersonaId) loadMessages(activePersonaId, searchInput.value.trim());
+      if (activePersonaId && !searchBar.classList.contains('hidden')) {
+        loadMessages(activePersonaId, searchInput.value.trim());
+      }
     }, 250);
+  });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(searchTimer);
+      if (activePersonaId) loadMessages(activePersonaId, searchInput.value.trim());
+    } else if (e.key === 'Escape') {
+      closeAndResetSearch();
+    }
   });
 
   document.getElementById('clearChatBtn').addEventListener('click', async () => {
@@ -2104,10 +2214,17 @@ function bindEvents() {
   document.getElementById('enableNotifBtn').addEventListener('click', async () => {
     if (!('Notification' in window)) return showToast('เบราว์เซอร์นี้ไม่รองรับแจ้งเตือนหน้าจอ');
     const perm = await Notification.requestPermission();
+    const notifBtn = document.getElementById('enableNotifBtn');
+    const notifStatus = document.getElementById('notifStatusText');
     if (perm === 'granted') {
+      if (notifStatus) notifStatus.textContent = 'เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้ว';
+      if (notifBtn) notifBtn.textContent = 'เปิดอยู่แล้ว';
       showToast('เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้วครับ');
-      openProfileModal();
     } else {
+      if (perm === 'denied') {
+        if (notifStatus) notifStatus.textContent = 'เบราว์เซอร์บล็อกแจ้งเตือนอยู่ (เปิดได้ที่ไอคอนรูปกุญแจข้าง URL)';
+        if (notifBtn) notifBtn.textContent = 'ถูกบล็อก';
+      }
       showToast('ไม่ได้รับอนุญาตให้แสดงแจ้งเตือน');
     }
   });
@@ -2121,7 +2238,10 @@ function bindEvents() {
         body: JSON.stringify({ birthYear }),
       });
       currentUser = data.user;
-      openProfileModal();
+      document.getElementById('ageGateWrap')?.classList.toggle('hidden', Boolean(currentUser.ageVerified18));
+      document.getElementById('allow18Wrap')?.classList.toggle('hidden', !currentUser.ageVerified18);
+      const allow18El = document.getElementById('profAllow18');
+      if (allow18El) allow18El.checked = Boolean(currentUser.allow18Plus);
       showToast('ยืนยันอายุ 18+ เรียบร้อยแล้วครับ');
     } catch (err) {
       showToast(err.message);

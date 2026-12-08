@@ -551,16 +551,27 @@ button, input, textarea, select {
   justify-content: space-between;
   gap: 10px;
 }
-.chat-header-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.chat-header-info h2 { font-size: calc(16.5px * var(--font-scale)); font-weight: 600; line-height: 1.2; }
+.chat-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.chat-header-info { min-width: 0; overflow: hidden; }
+.chat-header-info h2 {
+  font-size: calc(16.5px * var(--font-scale));
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .online-text {
   font-size: 12px;
   color: var(--muted);
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.chat-header-right { display: flex; align-items: center; gap: 2px; }
+.chat-header-right { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 
 .search-bar {
   background: var(--surface);
@@ -794,6 +805,7 @@ button, input, textarea, select {
 .chat-composer:focus-within { border-color: var(--accent); background: var(--surface); }
 .chat-composer textarea {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   color: var(--text);
@@ -864,6 +876,9 @@ button, input, textarea, select {
   flex-direction: column;
   gap: 10px;
 }
+.modal-body > * {
+  flex-shrink: 0;
+}
 
 .auth-tabs {
   display: grid;
@@ -894,6 +909,7 @@ button, input, textarea, select {
 }
 .modal-body input[type="text"],
 .modal-body input[type="password"],
+.modal-body input[type="number"],
 .modal-body textarea,
 .modal-body select {
   width: 100%;
@@ -904,6 +920,10 @@ button, input, textarea, select {
   padding: 10px 13px;
   outline: none;
   transition: border-color 0.15s;
+}
+.modal-body textarea {
+  min-height: 76px;
+  resize: vertical;
 }
 .modal-body input:focus,
 .modal-body textarea:focus,
@@ -974,7 +994,7 @@ button, input, textarea, select {
 
 .toast {
   position: fixed;
-  bottom: 26px;
+  top: calc(16px + env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   background: var(--text);
@@ -982,9 +1002,15 @@ button, input, textarea, select {
   padding: 10px 20px;
   border-radius: 999px;
   font-size: 13.5px;
-  z-index: 200;
+  max-width: calc(100vw - 24px);
+  text-align: center;
+  z-index: 350;
   box-shadow: var(--shadow-lg);
+  pointer-events: none;
 }
+
+#voiceCallModal { z-index: 160; }
+#incomingCallModal { z-index: 170; }
 
 /* Photo bubbles & composer preview */
 .bubble-photo {
@@ -1423,8 +1449,26 @@ button, input, textarea, select {
   .msg-actions { opacity: 1; }
 
   .chat-header {
-    padding: 10px 12px;
-    padding-top: calc(10px + env(safe-area-inset-top));
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    gap: 6px;
+  }
+  .chat-header-left {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .chat-header-right {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+    gap: 4px;
+  }
+  .chat-header .icon-btn {
+    width: 34px;
+    height: 34px;
   }
   .chat-feed {
     padding: 14px 12px 10px;
@@ -1438,11 +1482,13 @@ button, input, textarea, select {
     font-size: max(16px, calc(15px * var(--font-scale)));
   }
   .icon-btn {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
   .msg-stack { max-width: 84%; }
   .modal-overlay { align-items: flex-end; padding: 0; }
+  #pinLockOverlay { align-items: center; padding: 16px; }
+  #pinLockOverlay .modal-card { border-radius: 22px; max-width: 340px; }
   .modal-card {
     max-width: 100%;
     border-radius: 22px 22px 0 0;

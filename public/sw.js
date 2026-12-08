@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kidteung-static-v1';
+const CACHE_NAME = 'kidteung-static-v512';
 const STATIC_ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.json', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
