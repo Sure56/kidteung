@@ -910,6 +910,7 @@ function openPersonaModal(persona = null) {
   document.getElementById('personaProactivePhoto').checked = Boolean(
     persona?.proactive_photo_enabled
   );
+  document.getElementById('testPhotoWrap')?.classList.toggle('hidden', !isEdit);
   const callCheck = document.getElementById('personaProactiveCall');
   if (callCheck) {
     callCheck.checked = Boolean(persona?.proactive_call_enabled);
@@ -2012,6 +2013,21 @@ function bindEvents() {
       body: JSON.stringify({ text: sample }),
     }).catch(() => ({ audioDataUrl: null }));
     await playCallAudio(res.audioDataUrl, sample);
+  });
+
+  document.getElementById('testProactivePhotoBtn')?.addEventListener('click', async () => {
+    const id = document.getElementById('personaIdInput').value;
+    if (!id) return;
+    closeModal('personaModal');
+    showToast('กำลังถ่ายรูปส่งมาให้ดู รอสักครู่นะครับ...');
+    try {
+      await api(`/api/personas/${id}/proactive-now`, {
+        method: 'POST',
+        body: JSON.stringify({ forcePhoto: true }),
+      });
+    } catch (err) {
+      showToast(err.message);
+    }
   });
 
   document.getElementById('testIncomingCallBtn')?.addEventListener('click', async () => {

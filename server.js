@@ -89,7 +89,7 @@ async function getPersonaMemoryFacts(personaId, userId) {
   })).filter((r) => r.fact);
 }
 
-async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = false } = {}) {
+async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = false, forcePhoto = false } = {}) {
   if (proactiveInFlight.has(persona.id)) return null;
   proactiveInFlight.add(persona.id);
 
@@ -123,8 +123,9 @@ async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = fals
 
     const typingStart = Date.now();
     const shouldSendPhoto =
-      Boolean(persona.proactive_photo_enabled) &&
-      (bypassAntiSpam || Math.random() < 0.45);
+      forcePhoto ||
+      (Boolean(persona.proactive_photo_enabled) &&
+        (bypassAntiSpam || Math.random() < 0.45));
     const aiResult = await generateProactiveCheckin({
       apiKey: personalKey,
       user,
@@ -1381,7 +1382,11 @@ async function handleApi(req, res, urlObj) {
     ]);
     if (!persona) return sendJson(res, 404, { error: 'ไม่พบรายชื่อนี้ครับ' });
 
-    const message = await triggerProactiveForPersona(user, persona, { bypassAntiSpam: true });
+    const body = await readJsonBody(req).catch(() => ({}));
+    const message = await triggerProactiveForPersona(user, persona, {
+      bypassAntiSpam: true,
+      forcePhoto: Boolean(body.forcePhoto),
+    });
     return sendJson(res, 200, { ok: true, message });
   }
 
