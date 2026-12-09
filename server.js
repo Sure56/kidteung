@@ -64,15 +64,14 @@ function computeNextProactiveAt(frequency = 'natural') {
   const now = Date.now();
   let minMs, maxMs;
   if (frequency === 'test') {
-    minMs = 20 * 1000;
-    maxMs = 45 * 1000;
+    minMs = 45 * 1000;
+    maxMs = 90 * 1000;
   } else if (frequency === 'often') {
-    minMs = 90 * 1000;
-    maxMs = 4 * 60 * 1000;
+    minMs = 10 * 60 * 1000;
+    maxMs = 25 * 60 * 1000;
   } else {
-    // Natural responsive interval (3–10 mins) so users actually experience AI texting first!
-    minMs = 3 * 60 * 1000;
-    maxMs = 10 * 60 * 1000;
+    minMs = 25 * 60 * 1000;
+    maxMs = 90 * 60 * 1000;
   }
   return now + Math.floor(minMs + Math.random() * (maxMs - minMs));
 }
@@ -1025,8 +1024,7 @@ async function handleApi(req, res, urlObj) {
       let welcomeBackTriggered = false;
       for (const p of enabled) {
         const nextAt = Number(p.next_proactive_at || 0);
-        // Cap old 25-90m timers down to the new responsive 3-10m interval
-        if (!nextAt || nextAt - now > 12 * 60 * 1000) {
+        if (!nextAt) {
           await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
             computeNextProactiveAt(p.proactive_frequency),
             p.id,
