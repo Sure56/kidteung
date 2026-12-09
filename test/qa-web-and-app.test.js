@@ -186,6 +186,49 @@ async function run() {
     assert.notStrictEqual(r1.json.assistantMessage.content, r2.json.assistantMessage.content, 'Living replies must be contextual, not repetitive');
     assert.ok(r3.json.assistantMessage.content.includes('เจ้าโมจิ'), 'Living Soul must remember pet name เจ้าโมจิ without API key');
 
+    console.log('[QA-LAUNCH 4.8] Testing Password Recovery, Pagination & Chat Export...');
+    const regRec = await req('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: 'rec_user_v71',
+        password: 'oldpassword123',
+        nickname: 'คุณยายเทส',
+        recoveryQuestion: 'อาหารจานโปรดของคุณคืออะไร?',
+        recoveryAnswer: 'แกงส้ม',
+      }),
+    });
+    assert.strictEqual(regRec.status, 201);
+    const recCookie = getCookie(regRec);
+    const recQ = await req('/api/auth/recovery-question?username=rec_user_v71');
+    assert.strictEqual(recQ.status, 200);
+    assert.strictEqual(recQ.json.recoveryQuestion, 'อาหารจานโปรดของคุณคืออะไร?');
+
+    const badReset = await req('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'rec_user_v71', recoveryAnswer: 'ผิด', newPassword: 'newpassword123' }),
+    });
+    assert.strictEqual(badReset.status, 401);
+
+    const okReset = await req('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'rec_user_v71', recoveryAnswer: 'แกงส้ม', newPassword: 'newpassword123' }),
+    });
+    assert.strictEqual(okReset.status, 200);
+
+    const loginNew = await req('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username: 'rec_user_v71', password: 'newpassword123' }),
+    });
+    assert.strictEqual(loginNew.status, 200);
+    const newRecCookie = getCookie(loginNew);
+
+    const recPersonas = await req('/api/personas', { headers: { Cookie: newRecCookie } });
+    const recPid = recPersonas.json.personas[0].id;
+    const expRes = await req(`/api/personas/${recPid}/export`, { headers: { Cookie: newRecCookie } });
+    assert.strictEqual(expRes.status, 200);
+    assert.ok(expRes.text.includes('ความทรงจำจากแอป คิดถึง'), 'Export must return UTF-8 keepsake text');
+    await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: newRecCookie } });
+
     console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World & Photos...');
     const delA = await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: cookieA } });
     assert.strictEqual(delA.status, 200);

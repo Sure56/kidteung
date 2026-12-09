@@ -257,6 +257,7 @@
               <button type="button" class="more-menu-item" id="openAlbumBtn">อัลบั้มรูปของเรา</button>
               <button type="button" class="more-menu-item" id="openMemoryBtn">สมุดความทรงจำระยะยาว</button>
               <button type="button" class="more-menu-item" id="toggleSearchBtn">ค้นหาข้อความเก่า</button>
+              <button type="button" class="more-menu-item" id="exportChatBtn">บันทึกแชทเก็บไว้ในเครื่อง (.txt)</button>
               <button type="button" class="more-menu-item" id="editPersonaBtn">แก้ไขนิสัยและรูปโปรไฟล์</button>
               <button type="button" class="more-menu-item danger-text" id="clearChatBtn">ล้างข้อความในห้องนี้</button>
             </div>
@@ -367,8 +368,53 @@
         <label class="form-label" for="authPassword">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</label>
         <input id="authPassword" type="password" required minlength="6" placeholder="••••••••" />
 
+        <div id="recoverySetupWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+          <label class="form-label" for="authRecoveryQ">คำถามกันลืมรหัสผ่าน (แนะนำ — เผื่อลืมรหัสในอนาคต)</label>
+          <select id="authRecoveryQ">
+            <option value="ชื่อสัตว์เลี้ยงตัวแรกของคุณคืออะไร?">ชื่อสัตว์เลี้ยงตัวแรกของคุณคืออะไร?</option>
+            <option value="อาหารจานโปรดของคุณคืออะไร?">อาหารจานโปรดของคุณคืออะไร?</option>
+            <option value="ชื่อเล่นสมัยเด็กของคุณคืออะไร?">ชื่อเล่นสมัยเด็กของคุณคืออะไร?</option>
+            <option value="จังหวัดบ้านเกิดของคุณคือที่ไหน?">จังหวัดบ้านเกิดของคุณคือที่ไหน?</option>
+          </select>
+          <input id="authRecoveryA" type="text" maxlength="80" placeholder="คำตอบกันลืม (เก็บแบบเข้ารหัสปลอดภัย)" />
+          <label class="check-row" style="margin-top:4px;">
+            <input type="checkbox" id="authPdpaCheck" checked />
+            <span>ยอมรับ <a href="#" id="openTermsFromAuth" style="color:var(--accent);text-decoration:underline;">นโยบายความเป็นส่วนตัว (PDPA)</a> และรับทราบว่า AI เพื่อเยียวยาใจไม่ใช่แพทย์</span>
+          </label>
+        </div>
+
         <div class="form-error hidden" id="authError"></div>
         <button type="submit" class="btn-primary full-width btn-lg" id="authSubmitBtn">เข้าสู่ระบบ</button>
+        <button type="button" class="btn-subtle full-width" id="forgotPasswordBtn" style="font-size:13px;">ลืมรหัสผ่าน? กู้คืนบัญชีด้วยคำถามกันลืม</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= FORGOT PASSWORD / RECOVERY MODAL (v7.1) ================= -->
+  <div class="modal-overlay hidden" id="forgotModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>กู้คืนรหัสผ่าน</h3>
+        <button class="icon-btn close-modal" data-close="forgotModal" aria-label="ปิด">✕</button>
+      </div>
+      <form id="forgotForm" class="modal-body">
+        <p class="help-text">กรอกชื่อผู้ใช้เพื่อดึงคำถามกันลืม แล้วตั้งรหัสผ่านใหม่ได้ทันทีครับ</p>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="forgotUsername" type="text" required placeholder="ชื่อผู้ใช้ (Username)" style="flex:1;" />
+          <button type="button" class="btn-ghost" id="lookupRecoveryBtn" style="padding:8px 12px;flex-shrink:0;">ค้นหา</button>
+        </div>
+        <div id="forgotStep2" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="analysis-box">
+            <strong style="font-size:13px;">คำถามกันลืมของคุณ:</strong>
+            <div id="forgotQuestionText" style="margin-top:4px;font-weight:500;"></div>
+          </div>
+          <label class="form-label" for="forgotAnswer">คำตอบกันลืม</label>
+          <input id="forgotAnswer" type="text" placeholder="พิมพ์คำตอบที่คุณเคยตั้งไว้" />
+          <label class="form-label" for="forgotNewPassword">รหัสผ่านใหม่ (อย่างน้อย 6 ตัวอักษร)</label>
+          <input id="forgotNewPassword" type="password" minlength="6" placeholder="••••••••" />
+          <button type="submit" class="btn-primary full-width">ตั้งรหัสผ่านใหม่</button>
+        </div>
+        <div class="form-error hidden" id="forgotError"></div>
       </form>
     </div>
   </div>

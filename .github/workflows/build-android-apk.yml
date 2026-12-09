@@ -12,6 +12,8 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -49,3 +51,12 @@ jobs:
           name: KidTeung-Android-APK
           path: KidTeung-Android.apk
           retention-days: 90
+
+      - name: Publish Public Download Release (No GitHub Login Needed)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-android
+          name: คิดถึง (KidTeung) Android App
+          body: ดาวน์โหลดไฟล์ `KidTeung-Android.apk` ด้านล่างเพื่อติดตั้งแอป **คิดถึง** ลงมือถือ Android ได้เลยครับ!
+          files: KidTeung-Android.apk
+          make_latest: true

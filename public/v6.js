@@ -511,3 +511,77 @@
     releaseWakeLock,
   };
 })();
+
+
+// ================= v7.1 FORGOT PASSWORD, PDPA LINK & CHAT EXPORT =================
+(function () {
+  document.getElementById('openTermsFromAuth')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (typeof openModal === 'function') openModal('termsModal');
+  });
+
+  document.getElementById('exportChatBtn')?.addEventListener('click', () => {
+    if (typeof activePersonaId === 'undefined' || !activePersonaId) return;
+    window.location.href = `/api/personas/${activePersonaId}/export`;
+    if (typeof showToast === 'function') showToast('กำลังดาวน์โหลดไฟล์ความทรงจำ (.txt) ครับ');
+  });
+
+  document.getElementById('forgotPasswordBtn')?.addEventListener('click', () => {
+    if (typeof closeModal === 'function') closeModal('authModal');
+    document.getElementById('forgotStep2')?.classList.add('hidden');
+    document.getElementById('forgotError')?.classList.add('hidden');
+    const uVal = document.getElementById('authUsername')?.value?.trim() || '';
+    const fInput = document.getElementById('forgotUsername');
+    if (fInput) fInput.value = uVal;
+    if (typeof openModal === 'function') openModal('forgotModal');
+  });
+
+  document.getElementById('lookupRecoveryBtn')?.addEventListener('click', async () => {
+    const errEl = document.getElementById('forgotError');
+    errEl?.classList.add('hidden');
+    const username = document.getElementById('forgotUsername')?.value?.trim();
+    if (!username) {
+      if (errEl) {
+        errEl.textContent = 'กรุณากรอกชื่อผู้ใช้ก่อนครับ';
+        errEl.classList.remove('hidden');
+      }
+      return;
+    }
+    try {
+      const data = await api(`/api/auth/recovery-question?username=${encodeURIComponent(username)}`);
+      document.getElementById('forgotQuestionText').textContent = data.recoveryQuestion;
+      document.getElementById('forgotStep2')?.classList.remove('hidden');
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+  });
+
+  document.getElementById('forgotForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('forgotError');
+    errEl?.classList.add('hidden');
+    const username = document.getElementById('forgotUsername')?.value?.trim();
+    const recoveryAnswer = document.getElementById('forgotAnswer')?.value?.trim();
+    const newPassword = document.getElementById('forgotNewPassword')?.value || '';
+    try {
+      await api('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ username, recoveryAnswer, newPassword }),
+      });
+      if (typeof closeModal === 'function') closeModal('forgotModal');
+      document.getElementById('forgotForm').reset();
+      if (typeof openAuthModal === 'function') openAuthModal('login');
+      const authU = document.getElementById('authUsername');
+      if (authU) authU.value = username;
+      if (typeof showToast === 'function') showToast('ตั้งรหัสผ่านใหม่สำเร็จแล้ว! เข้าสู่ระบบได้เลยครับ');
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+  });
+})();

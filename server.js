@@ -401,6 +401,8 @@ function serializeUser(user) {
     isSupporterActive:
       user.supporter_tier === 'supporter' ||
       (user.supporter_tier === 'trial' && Number(user.supporter_until || 0) > Date.now()),
+    hasRecoverySet: Boolean(user.recovery_hash),
+    recoveryQuestion: user.recovery_question || '',
     createdAt: user.created_at,
   };
 }
@@ -567,7 +569,7 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '7.0.0',
+      version: '7.1.0',
       zeroApiReady: true,
       securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
@@ -667,9 +669,12 @@ async function handleApi(req, res, urlObj) {
     }
 
     const pwHash = hashPassword(password);
+    const recQuestion = String(body.recoveryQuestion || '').trim().slice(0, 120);
+    const recAnswer = String(body.recoveryAnswer || '').trim().toLowerCase();
+    const recHash = recQuestion && recAnswer ? hashPassword(recAnswer) : '';
     const info = await dbRun(
-      'INSERT INTO users (username, password_hash, nickname) VALUES (?, ?, ?)',
-      [username, pwHash, nickname]
+      'INSERT INTO users (username, password_hash, nickname, recovery_question, recovery_hash) VALUES (?, ?, ?, ?, ?)',
+      [username, pwHash, nickname, recQuestion, recHash]
     );
     const userId = Number(info.lastInsertRowid);
 
@@ -727,6 +732,45 @@ async function handleApi(req, res, urlObj) {
       await dbRun('DELETE FROM sessions WHERE token = ?', [cookies.kt_session]);
     }
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0, req) }, req);
+  }
+
+  if (method === 'GET' && pathname === '/api/auth/recovery-question') {
+    if (!checkRateLimit(`recq:${getClientIp(req)}`, 20, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'ตรวจสอบถี่เกินไป กรุณารอสักครู่ครับ' });
+    }
+    const username = String(urlObj.searchParams.get('username') || '').trim();
+    if (!username) return sendJson(res, 400, { error: 'กรุณากรอกชื่อผู้ใช้ก่อนครับ' });
+    const found = await dbGet(
+      'SELECT recovery_question, recovery_hash FROM users WHERE LOWER(username) = LOWER(?)',
+      [username]
+    );
+    if (!found || !found.recovery_hash || !found.recovery_question) {
+      return sendJson(res, 404, { error: 'ไม่พบคำถามกันลืมของบัญชีนี้ครับ' });
+    }
+    return sendJson(res, 200, { recoveryQuestion: found.recovery_question });
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/reset-password') {
+    if (!checkRateLimit(`reset:${getClientIp(req)}`, 10, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'ลองตั้งรหัสใหม่บ่อยเกินไป กรุณารอสักครู่ครับ' });
+    }
+    const body = await readJsonBody(req);
+    const username = String(body.username || '').trim();
+    const answer = String(body.recoveryAnswer || '').trim().toLowerCase();
+    const newPassword = String(body.newPassword || '');
+    if (!username || !answer) {
+      return sendJson(res, 400, { error: 'กรุณากรอกชื่อผู้ใช้และคำตอบกันลืมครับ' });
+    }
+    if (newPassword.length < 6) {
+      return sendJson(res, 400, { error: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษรครับ' });
+    }
+    const found = await dbGet('SELECT * FROM users WHERE LOWER(username) = LOWER(?)', [username]);
+    if (!found || !found.recovery_hash || !verifyPassword(answer, found.recovery_hash)) {
+      return sendJson(res, 401, { error: 'คำตอบกันลืมไม่ถูกต้องครับ' });
+    }
+    await dbRun('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(newPassword), found.id]);
+    await dbRun('DELETE FROM sessions WHERE user_id = ?', [found.id]);
+    return sendJson(res, 200, { ok: true });
   }
 
   if (method === 'GET' && pathname === '/api/auth/me') {
@@ -847,12 +891,24 @@ async function handleApi(req, res, urlObj) {
       ? body.wallpaper
       : user.wallpaper || 'warm';
 
+    let recoveryQuestion = user.recovery_question || '';
+    let recoveryHash = user.recovery_hash || '';
+    if (body.recoveryQuestion !== undefined && body.recoveryAnswer) {
+      const qClean = String(body.recoveryQuestion || '').trim().slice(0, 120);
+      const aClean = String(body.recoveryAnswer || '').trim().toLowerCase();
+      if (qClean && aClean) {
+        recoveryQuestion = qClean;
+        recoveryHash = hashPassword(aClean);
+      }
+    }
+
     await dbRun(
       `UPDATE users
        SET nickname = ?, birthday = ?, interests = ?, bio = ?, api_key_enc = ?,
            theme = ?, large_text = ?, sound_enabled = ?,
            ai_engine = ?, ollama_url = ?, ollama_model = ?,
-           age_verified_18 = ?, allow_18_plus = ?, wallpaper = ?
+           age_verified_18 = ?, allow_18_plus = ?, wallpaper = ?,
+           recovery_question = ?, recovery_hash = ?
        WHERE id = ?`,
       [
         nickname,
@@ -869,6 +925,8 @@ async function handleApi(req, res, urlObj) {
         ageVerified18,
         allow18Plus,
         wallpaper,
+        recoveryQuestion,
+        recoveryHash,
         user.id,
       ]
     );
@@ -1270,6 +1328,52 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { ok: true });
   }
 
+  // Export Chat & Memories as UTF-8 keepsake text (v7.1)
+  const exportMatch = pathname.match(/^\/api\/personas\/(\d+)\/export$/);
+  if (method === 'GET' && exportMatch) {
+    const personaId = Number(exportMatch[1]);
+    const persona = await dbGet('SELECT * FROM personas WHERE id = ? AND user_id = ?', [
+      personaId,
+      user.id,
+    ]);
+    if (!persona) return sendJson(res, 404, { error: 'ไม่พบห้องแชทนี้ครับ' });
+    const rows = await dbAll(
+      'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+      [personaId, user.id]
+    );
+    const memories = await getPersonaMemoryFacts(personaId, user.id);
+    const lines = [
+      `========================================`,
+      `ความทรงจำจากแอป คิดถึง (KidTeung)`,
+      `ห้องแชท: ${persona.name} (${persona.relationship})`,
+      `ส่งออกเมื่อ: ${new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}`,
+      `========================================`,
+      '',
+    ];
+    if (memories.length) {
+      lines.push('[สมุดความทรงจำระยะยาว]');
+      for (const m of memories) lines.push(`- ${m.fact}`);
+      lines.push('');
+    }
+    lines.push('[ประวัติบทสนทนา]');
+    for (const r of rows) {
+      const msg = serializeMessage(r);
+      if (msg.isUnsent) continue;
+      const who = msg.role === 'user' ? user.nickname || user.username : persona.name;
+      const text = msg.content || (msg.imageData ? '[รูปภาพ]' : msg.audioData ? '[ข้อความเสียง]' : '');
+      if (text) lines.push(`[${msg.createdAt}] ${who}: ${text}`);
+    }
+    const content = lines.join('\n');
+    const safeFile = `kidteung-chat-${personaId}.txt`;
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${safeFile}"`,
+      'Cache-Control': 'no-store',
+      ...getSecurityHeaders(req),
+    });
+    return res.end(content);
+  }
+
   // Messages routes (supports text, image, audio Voice Note, multi-bubble AI replies & memory learning)
   const msgListMatch = pathname.match(/^\/api\/personas\/(\d+)\/messages$/);
   if (msgListMatch) {
@@ -1282,13 +1386,31 @@ async function handleApi(req, res, urlObj) {
 
     if (method === 'GET') {
       const q = (urlObj.searchParams.get('q') || '').trim().toLowerCase();
-      const rows = await dbAll(
-        'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
-        [personaId, user.id]
-      );
-      let messages = rows.map(serializeMessage);
-      if (q) messages = messages.filter((m) => !m.isUnsent && m.content.toLowerCase().includes(q));
-      return sendJson(res, 200, { messages });
+      if (q) {
+        const rows = await dbAll(
+          'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id ASC',
+          [personaId, user.id]
+        );
+        const messages = rows
+          .map(serializeMessage)
+          .filter((m) => !m.isUnsent && m.content.toLowerCase().includes(q));
+        return sendJson(res, 200, { messages, hasMore: false });
+      }
+      const limit = Math.max(10, Math.min(200, Number(urlObj.searchParams.get('limit') || 60)));
+      const beforeId = Number(urlObj.searchParams.get('before') || 0);
+      const rows = beforeId > 0
+        ? await dbAll(
+            'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? AND id < ? ORDER BY id DESC LIMIT ?',
+            [personaId, user.id, beforeId, limit + 1]
+          )
+        : await dbAll(
+            'SELECT * FROM messages WHERE persona_id = ? AND user_id = ? ORDER BY id DESC LIMIT ?',
+            [personaId, user.id, limit + 1]
+          );
+      const hasMore = rows.length > limit;
+      const slice = hasMore ? rows.slice(0, limit) : rows;
+      const messages = slice.reverse().map(serializeMessage);
+      return sendJson(res, 200, { messages, hasMore });
     }
 
     if (method === 'DELETE') {

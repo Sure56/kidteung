@@ -366,6 +366,8 @@ function openAuthModal(mode = 'login') {
   document.getElementById('authTitle').textContent = mode === 'login' ? 'เข้าสู่ระบบ' : 'สมัครสมาชิกฟรี';
   document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'เข้าสู่ระบบ' : 'สร้างบัญชีฟรี';
   document.getElementById('nicknameFieldWrap').classList.toggle('hidden', mode === 'login');
+  document.getElementById('recoverySetupWrap')?.classList.toggle('hidden', mode === 'login');
+  document.getElementById('forgotPasswordBtn')?.classList.toggle('hidden', mode !== 'login');
   document.getElementById('authError').classList.add('hidden');
   openModal('authModal');
   document.getElementById('authUsername').focus();
@@ -514,7 +516,7 @@ function renderChatHeader() {
   setHeaderStatus(false);
 }
 
-function renderMessages() {
+function renderMessages(opts = {}) {
   const p = getActivePersona();
   chatFeedEl.innerHTML = '';
 
@@ -522,6 +524,20 @@ function renderMessages() {
     chatFeedEl.appendChild(emptyChatState);
     emptyChatState.classList.remove('hidden');
     return;
+  }
+
+  if (hasMoreMessages) {
+    const moreWrap = document.createElement('div');
+    moreWrap.style.cssText = 'text-align:center;margin-bottom:8px;';
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'btn-subtle';
+    moreBtn.id = 'loadOlderBtn';
+    moreBtn.style.cssText = 'font-size:12.5px;padding:6px 14px;border:1px solid var(--border);';
+    moreBtn.textContent = 'โหลดข้อความเก่ากว่า';
+    moreBtn.addEventListener('click', loadOlderMessages);
+    moreWrap.appendChild(moreBtn);
+    chatFeedEl.appendChild(moreWrap);
   }
 
   let lastDateLabel = '';
@@ -683,7 +699,11 @@ function renderMessages() {
     chatFeedEl.appendChild(group);
   }
 
-  chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+  if (opts.keepScrollOffset) {
+    chatFeedEl.scrollTop = Math.max(0, chatFeedEl.scrollHeight - opts.keepScrollOffset);
+  } else {
+    chatFeedEl.scrollTop = chatFeedEl.scrollHeight;
+  }
 }
 
 async function loadPersonas(keepSelection = true) {
@@ -703,9 +723,11 @@ async function loadPersonas(keepSelection = true) {
 }
 
 let loadMessagesSeq = 0;
+let hasMoreMessages = false;
 
 async function selectPersona(personaId) {
   activePersonaId = personaId;
+  hasMoreMessages = false;
   unreadCounts.delete(personaId);
   typingIndicator.classList.add('hidden');
   searchBar.classList.add('hidden');
@@ -724,11 +746,29 @@ async function loadMessages(personaId, query = '') {
     chatFeedEl.innerHTML =
       '<div class="chat-skeleton"><div class="skel-bar left"></div><div class="skel-bar right"></div><div class="skel-bar left"></div></div>';
   }
-  const qs = query ? `?q=${encodeURIComponent(query)}` : '';
+  const qs = query ? `?q=${encodeURIComponent(query)}` : '?limit=60';
   const data = await api(`/api/personas/${personaId}/messages${qs}`);
   if (seq !== loadMessagesSeq || activePersonaId !== personaId) return;
   currentMessages = data.messages || [];
+  hasMoreMessages = Boolean(data.hasMore) && !query;
   renderMessages();
+}
+
+async function loadOlderMessages() {
+  if (!activePersonaId || !hasMoreMessages || !currentMessages.length) return;
+  const oldestId = currentMessages[0].id;
+  const prevHeight = chatFeedEl.scrollHeight;
+  const data = await api(`/api/personas/${activePersonaId}/messages?limit=60&before=${oldestId}`);
+  const older = data.messages || [];
+  hasMoreMessages = Boolean(data.hasMore);
+  if (older.length) {
+    const existingIds = new Set(currentMessages.map((m) => m.id));
+    const uniqueOlder = older.filter((m) => !existingIds.has(m.id));
+    currentMessages = [...uniqueOlder, ...currentMessages];
+    renderMessages({ keepScrollOffset: prevHeight });
+  } else {
+    renderMessages({ keepScrollOffset: prevHeight });
+  }
 }
 
 // ================= CHAT ACTIONS WITH REALISTIC HUMAN TIMING =================
@@ -1850,12 +1890,27 @@ function bindEvents() {
     const username = document.getElementById('authUsername').value.trim();
     const password = document.getElementById('authPassword').value;
     const nickname = document.getElementById('authNickname').value.trim();
+    const recoveryQuestion = document.getElementById('authRecoveryQ')?.value || '';
+    const recoveryAnswer = document.getElementById('authRecoveryA')?.value?.trim() || '';
+
+    if (authMode === 'register') {
+      const pdpaOk = document.getElementById('authPdpaCheck')?.checked !== false;
+      if (!pdpaOk) {
+        errEl.textContent = 'กรุณายอมรับนโยบายความเป็นส่วนตัว (PDPA) ก่อนสมัครสมาชิกครับ';
+        errEl.classList.remove('hidden');
+        return;
+      }
+    }
 
     try {
       const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const bodyPayload =
+        authMode === 'login'
+          ? { username, password }
+          : { username, password, nickname, recoveryQuestion, recoveryAnswer };
       const data = await api(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ username, password, nickname }),
+        body: JSON.stringify(bodyPayload),
       });
       closeModal('authModal');
       document.getElementById('authForm').reset();
