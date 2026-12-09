@@ -311,7 +311,7 @@ function getSecurityHeaders(req) {
     'Referrer-Policy': 'no-referrer',
     'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
     'Content-Security-Policy':
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; frame-src https://ko-fi.com; frame-ancestors 'none'; base-uri 'self'",
+      "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; media-src 'self' data: blob:; connect-src 'self' https://accounts.google.com; frame-src https://ko-fi.com https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'",
     ...(isHttps ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
   };
 }
@@ -669,6 +669,7 @@ async function handleApi(req, res, urlObj) {
         'AI สร้างขึ้นเพื่อเป็นพื้นที่ปลอดภัยและเยียวยาใจ นิสัยและคำพูดอาจไม่เหมือนคนจริง 100% ข้อมูลแชทของคุณถูกเข้ารหัสและไม่นำไปใช้เทรนโมเดล AI',
       hasServerApiKey: hasAnyServerCloudKey(),
       freeCloudReady: true,
+      googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
       contact: {
         email: (process.env.CONTACT_EMAIL || '').trim(),
         link: (process.env.CONTACT_LINK || '').trim(),
@@ -825,6 +826,67 @@ async function handleApi(req, res, urlObj) {
       res,
       200,
       { user: serializeUser(user) },
+      { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), req) },
+      req
+    );
+  }
+
+  if (method === 'POST' && pathname === '/api/auth/google') {
+    if (!checkRateLimit(`glogin:${getClientIp(req)}`, 20, 15 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'เข้าสู่ระบบถี่เกินไป กรุณารอสักครู่ครับ' });
+    }
+    const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (!clientId) {
+      return sendJson(res, 503, { error: 'ระบบยังไม่ได้เปิดใช้งาน Google Sign-In ครับ' });
+    }
+    const body = await readJsonBody(req);
+    const credential = String(body.credential || '').trim();
+    if (!credential) return sendJson(res, 400, { error: 'ไม่พบข้อมูลยืนยันจาก Google' });
+
+    let tokenInfo = null;
+    try {
+      const verifyRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
+      );
+      if (!verifyRes.ok) throw new Error('invalid token');
+      tokenInfo = await verifyRes.json();
+    } catch {
+      return sendJson(res, 401, { error: 'ยืนยันบัญชี Google ไม่สำเร็จ กรุณาลองใหม่ครับ' });
+    }
+
+    if (!tokenInfo || tokenInfo.aud !== clientId || !tokenInfo.sub || String(tokenInfo.email_verified) !== 'true') {
+      return sendJson(res, 401, { error: 'โทเค็น Google ไม่ถูกต้องครับ' });
+    }
+
+    const sub = String(tokenInfo.sub).trim();
+    let user = await dbGet('SELECT * FROM users WHERE google_sub = ?', [sub]);
+    let isNewUser = false;
+
+    if (!user) {
+      isNewUser = true;
+      const baseName = String(tokenInfo.given_name || tokenInfo.name || 'เพื่อนใหม่').trim().slice(0, 60);
+      const uniqueUsername = `g_${sub.slice(-10)}_${Date.now().toString(36).slice(-4)}`.slice(0, 32);
+      const pwHash = hashPassword(generateToken());
+      const info = await dbRun(
+        'INSERT INTO users (username, password_hash, nickname, google_sub) VALUES (?, ?, ?, ?)',
+        [uniqueUsername, pwHash, baseName, sub]
+      );
+      const userId = Number(info.lastInsertRowid);
+      await createStarterPersona(userId, baseName, String(body.starterTemplate || 'grandma'));
+      user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
+    }
+
+    const token = generateToken();
+    await dbRun('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [
+      token,
+      user.id,
+      Date.now() + SESSION_TTL_MS,
+    ]);
+
+    return sendJson(
+      res,
+      isNewUser ? 201 : 200,
+      { user: serializeUser(user), isNewUser },
       { 'Set-Cookie': createSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), req) },
       req
     );

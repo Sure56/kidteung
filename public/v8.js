@@ -596,3 +596,65 @@
     };
   }
 })();
+
+
+// ================= v8.4 1-TAP SIGN IN WITH GOOGLE =================
+(function () {
+  let gsiInitialized = false;
+
+  async function handleGoogleCredential(response) {
+    const credential = response?.credential;
+    if (!credential) return;
+    const errEl = document.getElementById('authError');
+    errEl?.classList.add('hidden');
+    try {
+      const starterTemplate = localStorage.getItem('kt_preferred_tpl') || 'grandma';
+      const data = await api('/api/auth/google', {
+        method: 'POST',
+        body: JSON.stringify({ credential, starterTemplate }),
+      });
+      localStorage.removeItem('kt_preferred_tpl');
+      if (typeof closeModal === 'function') closeModal('authModal');
+      if (typeof enterApp === 'function') await enterApp(data.user);
+      if (typeof showToast === 'function') {
+        showToast(data.isNewUser ? 'สร้างบัญชีด้วย Google เรียบร้อย ยินดีต้อนรับครับ 🤍' : 'เข้าสู่ระบบด้วย Google เรียบร้อยครับ');
+      }
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      }
+    }
+  }
+
+  function tryInitGoogleSignIn() {
+    if (gsiInitialized) return;
+    const clientId = typeof appConfig !== 'undefined' ? appConfig?.googleClientId : '';
+    const wrap = document.getElementById('googleSignInWrap');
+    const btnHost = document.getElementById('googleSignInBtn');
+    if (!clientId || !wrap || !btnHost || !window.google?.accounts?.id) return;
+
+    gsiInitialized = true;
+    wrap.classList.remove('hidden');
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: handleGoogleCredential,
+    });
+    window.google.accounts.id.renderButton(btnHost, {
+      theme: 'outline',
+      size: 'large',
+      text: 'continue_with',
+      shape: 'pill',
+      width: 300,
+      locale: 'th',
+    });
+  }
+
+  // Poll briefly after page load while async Google GSI script & /api/config finish loading
+  let tries = 0;
+  const gsiTimer = setInterval(() => {
+    tries += 1;
+    tryInitGoogleSignIn();
+    if (gsiInitialized || tries >= 25) clearInterval(gsiTimer);
+  }, 400);
+})();
