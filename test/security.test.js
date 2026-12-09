@@ -40,7 +40,7 @@ async function runSecurityAudit() {
     assert.strictEqual(home.status, 200);
     assert.strictEqual(home.headers.get('x-content-type-options'), 'nosniff');
     assert.strictEqual(home.headers.get('x-frame-options'), 'DENY');
-    assert.strictEqual(home.headers.get('referrer-policy'), 'no-referrer');
+    assert.strictEqual(home.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
     assert.ok(home.headers.get('content-security-policy')?.includes("default-src 'self'"));
 
     console.log('[SEC 2] Testing /admin route exposure (all variants must be 404)...');
