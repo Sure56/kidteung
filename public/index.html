@@ -1087,68 +1087,83 @@
       </div>
       <div class="modal-body">
         <div id="worldBondStrip" class="bond-strip hidden"></div>
-        <p class="help-text">กำหนดสัตว์เลี้ยงประจำตัวและสิ่งรอบตัวของตัวละครนี้ เพื่อให้ AI จำได้ต่อเนื่องและส่งรูปน้องหมา/น้องแมว <strong>ตัวเดิมเสมอ</strong> ไม่เปลี่ยนหน้าครับ</p>
+        <p class="help-text" style="margin:0 0 12px;">บันทึกเรื่องราวสัตว์เลี้ยงและมุมโปรดที่บ้าน เพื่อให้เขาจำรายละเอียดและส่งรูปน้อง<strong>ตัวเดิมเสมอ</strong>เวลาคุยกัน</p>
 
-        <div class="world-section">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <strong>สัตว์เลี้ยงประจำตัว (Pets)</strong>
-            <small class="help-text" id="worldPetsCount">0 ตัว</small>
+        <div class="world-section world-card-section">
+          <div class="world-section-head">
+            <span class="world-section-title">สัตว์เลี้ยงที่บ้าน</span>
+            <span class="world-count-pill" id="worldPetsCount">0 ตัว</span>
           </div>
-          <div id="worldPetsList" class="memory-list" style="max-height:160px;"></div>
-          <div class="grid-3" style="margin-top:6px;">
-            <select id="newPetType">
-              <option value="dog">น้องหมา</option>
-              <option value="cat">น้องแมว</option>
-            </select>
-            <input id="newPetName" type="text" placeholder="ชื่อสัตว์เลี้ยง เช่น เจ้าด่าง" maxlength="40" />
-            <select id="newPetBreed">
-              <option value="shiba">ชิบะ (Shiba)</option>
-              <option value="retriever/golden">โกลเด้น (Golden)</option>
-              <option value="corgi">คอร์กี้ (Corgi)</option>
-              <option value="pomeranian">ปอม (Pomeranian)</option>
-              <option value="poodle">พุดเดิ้ล (Poodle)</option>
-              <option value="beagle">บีเกิล (Beagle)</option>
-              <option value="husky">ฮัสกี้ (Husky)</option>
-              <option value="pug">ปั๊ก (Pug)</option>
-              <option value="chihuahua">ชิวาวา (Chihuahua)</option>
-              <option value="labrador">ลาบราดอร์ (Labrador)</option>
-              <option value="">ทั่วไป / ไม่ระบุพันธุ์</option>
-            </select>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:6px;">
-            <input id="newPetNotes" type="text" placeholder="นิสัยน้อง เช่น ขี้อ้อน ชอบนอนพุงป่อง" maxlength="120" style="flex:1;" />
-            <button type="button" class="btn-primary" id="addPetBtn" style="padding:8px 14px;flex-shrink:0;">เพิ่มสัตว์เลี้ยง</button>
+          <div id="worldPetsList" class="pet-cards-list"></div>
+
+          <div class="pet-add-box">
+            <div class="pet-add-label">เลือกชนิดสัตว์เลี้ยง</div>
+            <input type="hidden" id="newPetType" value="dog" />
+            <div id="petSpeciesPicker" class="pet-species-grid" role="radiogroup" aria-label="ชนิดสัตว์เลี้ยง">
+              <button type="button" class="pet-species-pill active" data-species="dog">🐶 น้องหมา</button>
+              <button type="button" class="pet-species-pill" data-species="cat">🐱 น้องแมว</button>
+              <button type="button" class="pet-species-pill" data-species="rabbit">🐰 กระต่าย</button>
+              <button type="button" class="pet-species-pill" data-species="hamster">🐹 แฮมสเตอร์</button>
+              <button type="button" class="pet-species-pill" data-species="bird">🐦 นก / นกแก้ว</button>
+              <button type="button" class="pet-species-pill" data-species="fish">🐠 ปลา</button>
+              <button type="button" class="pet-species-pill" data-species="turtle">🐢 เต่า</button>
+              <button type="button" class="pet-species-pill" data-species="sugar_glider">🐿️ ชูการ์</button>
+              <button type="button" class="pet-species-pill" data-species="hedgehog">🦔 เม่นแคระ</button>
+              <button type="button" class="pet-species-pill" data-species="reptile">🦎 กิ้งก่า/งู</button>
+              <button type="button" class="pet-species-pill" data-species="chicken">🐥 ไก่/เป็ด</button>
+              <button type="button" class="pet-species-pill" data-species="other">🐾 อื่นๆ</button>
+            </div>
+            <div class="pet-form-row">
+              <input id="newPetName" type="text" placeholder="ชื่อน้อง เช่น เจ้าส้ม, น้องปุย" maxlength="40" />
+              <select id="newPetBreed" aria-label="สายพันธุ์"></select>
+              <input id="newPetCustomBreed" type="text" class="hidden" placeholder="ระบุชนิดหรือสายพันธุ์เอง" maxlength="40" />
+            </div>
+            <div class="pet-form-submit-row">
+              <input id="newPetNotes" type="text" placeholder="นิสัยหรือจุดเด่น เช่น ขี้อ้อน ชอบนอนพุงป่อง" maxlength="120" />
+              <button type="button" class="btn-primary" id="addPetBtn">+ เพิ่มน้อง</button>
+            </div>
           </div>
         </div>
 
-        <hr class="divider" />
-
-        <div class="world-section">
-          <strong>คลังรูปประจำบ้าน (AI จะส่งรูปจากคลังนี้ก่อนเสมอ — ไม่เปลี่ยนหน้า!)</strong>
+        <div class="world-section world-card-section">
+          <div class="world-section-head">
+            <span class="world-section-title">คลังรูปประจำบ้าน</span>
+            <span class="help-text" style="margin:0;">ส่งรูปจริงจากคลังนี้ก่อนเสมอ</span>
+          </div>
           <div class="pet-picker-bar">
-            <button type="button" class="btn-ghost" id="previewPetPhotoBtn" style="padding:7px 12px;font-size:13px;">สุ่มหาน้องที่ถูกใจ</button>
-            <label class="btn-subtle upload-btn" style="border:1px solid var(--border);font-size:13px;padding:7px 12px;">
-              อัปโหลดรูปจริงจากเครื่อง
+            <select id="worldPhotoTagSelect" class="world-tag-select">
+              <option value="dog">🐶 น้องหมา</option>
+              <option value="cat">🐱 น้องแมว</option>
+              <option value="rabbit">🐰 กระต่าย</option>
+              <option value="hamster">🐹 แฮมสเตอร์</option>
+              <option value="bird">🐦 นก / นกแก้ว</option>
+              <option value="fish">🐠 ปลา</option>
+              <option value="turtle">🐢 เต่า</option>
+              <option value="sugar_glider">🐿️ ชูการ์</option>
+              <option value="hedgehog">🦔 เม่นแคระ</option>
+              <option value="reptile">🦎 กิ้งก่า/งู</option>
+              <option value="chicken">🐥 ไก่/เป็ด</option>
+              <option value="other">🐾 สัตว์อื่นๆ</option>
+              <option value="home">🏡 บ้าน / สวน</option>
+              <option value="food">🍲 กับข้าว / ของกิน</option>
+            </select>
+            <label class="btn-primary upload-btn" style="font-size:13px;padding:8px 14px;cursor:pointer;">
+              📷 อัปโหลดรูปจริง
               <input type="file" id="worldPhotoUpload" accept="image/*" hidden />
             </label>
-            <select id="worldPhotoTagSelect" style="width:auto;padding:7px 10px;font-size:13px;">
-              <option value="dog">แท็ก: หมา</option>
-              <option value="cat">แท็ก: แมว</option>
-              <option value="home">แท็ก: บ้าน/สวน</option>
-              <option value="food">แท็ก: กับข้าว/ของกิน</option>
-            </select>
+            <button type="button" class="btn-subtle" id="previewPetPhotoBtn" style="padding:8px 12px;font-size:13px;">สุ่มรูปหมา/แมว</button>
           </div>
           <div id="petPreviewBox" class="pet-preview-box hidden">
             <img id="petPreviewImg" src="" alt="ตัวอย่างรูปสัตว์เลี้ยง" />
             <div style="display:flex;flex-direction:column;gap:8px;flex:1;">
-              <input id="petPreviewLabel" type="text" placeholder="ชื่อรูป เช่น เจ้าด่าง" maxlength="50" />
+              <input id="petPreviewLabel" type="text" placeholder="ตั้งชื่อรูป เช่น เจ้าด่าง" maxlength="50" />
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn-primary" id="lockPetPhotoBtn" style="padding:7px 12px;font-size:13px;">ล็อกรูปนี้เป็นตัวประจำบ้าน</button>
-                <button type="button" class="btn-subtle" id="nextPetPreviewBtn" style="padding:7px 12px;font-size:13px;">สุ่มอีกรูป</button>
+                <button type="button" class="btn-primary" id="lockPetPhotoBtn" style="padding:7px 12px;font-size:13px;">บันทึกรูปนี้</button>
+                <button type="button" class="btn-subtle" id="nextPetPreviewBtn" style="padding:7px 12px;font-size:13px;">สุ่มใหม่</button>
               </div>
             </div>
           </div>
-          <div id="worldPhotosGrid" class="album-grid" style="margin-top:8px;"></div>
+          <div id="worldPhotosGrid" class="album-grid" style="margin-top:10px;"></div>
         </div>
 
         <hr class="divider" />

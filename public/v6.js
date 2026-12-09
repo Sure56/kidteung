@@ -154,10 +154,214 @@
     stickerTray?.classList.toggle('hidden');
   });
 
-  // ================= 6. WORLD & CONSISTENT PET STUDIO =================
+  // ================= 6. WORLD & CONSISTENT PET STUDIO (12 SPECIES — v8.6) =================
+  const PET_SPECIES = {
+    dog: {
+      icon: '🐶',
+      label: 'น้องหมา',
+      breeds: [
+        ['shiba', 'ชิบะ'],
+        ['retriever/golden', 'โกลเด้น'],
+        ['corgi', 'คอร์กี้'],
+        ['pomeranian', 'ปอมเมอเรเนียน'],
+        ['poodle', 'พุดเดิ้ล'],
+        ['beagle', 'บีเกิล'],
+        ['husky', 'ไซบีเรียน'],
+        ['chihuahua', 'ชิวาวา'],
+        ['pug', 'ปั๊ก'],
+        ['ไทยหลังอาน', 'ไทยหลังอาน'],
+        ['พันธุ์ทาง', 'น้องหมาบ้าน / พันธุ์ทาง'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    cat: {
+      icon: '🐱',
+      label: 'น้องแมว',
+      breeds: [
+        ['แมวส้ม', 'แมวส้ม'],
+        ['วิเชียรมาศ', 'วิเชียรมาศ'],
+        ['สก็อตติชโฟลด์', 'สก็อตติชโฟลด์'],
+        ['เปอร์เซีย', 'เปอร์เซีย'],
+        ['อเมริกันชอร์ตแฮร์', 'อเมริกันชอร์ตแฮร์'],
+        ['แมวสามสี', 'แมวสามสี'],
+        ['แมวดำ', 'แมวดำ'],
+        ['แมวไทยบ้าน', 'แมวไทยบ้าน'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    rabbit: {
+      icon: '🐰',
+      label: 'กระต่าย',
+      breeds: [
+        ['ฮอลแลนด์ลอป', 'ฮอลแลนด์ลอป (หูตก)'],
+        ['เนเธอร์แลนด์ดวอร์ฟ', 'เนเธอร์แลนด์ดวอร์ฟ'],
+        ['กระต่ายไทย', 'กระต่ายไทย'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    hamster: {
+      icon: '🐹',
+      label: 'แฮมสเตอร์ / แกสบี้',
+      breeds: [
+        ['วินเทอร์ไวท์', 'วินเทอร์ไวท์'],
+        ['โรโบรอฟสกี้', 'โรโบรอฟสกี้'],
+        ['ไจแอนท์', 'แฮมสเตอร์ไจแอนท์'],
+        ['หนูแกสบี้', 'หนูแกสบี้'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    bird: {
+      icon: '🐦',
+      label: 'นก / นกแก้ว',
+      breeds: [
+        ['ฟอพัส', 'นกแก้วฟอพัส'],
+        ['ค็อกคาเทล', 'ค็อกคาเทล'],
+        ['เลิฟเบิร์ด', 'เลิฟเบิร์ด'],
+        ['ซันคอนัวร์', 'ซันคอนัวร์'],
+        ['หงส์หยก', 'นกหงส์หยก'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    fish: {
+      icon: '🐠',
+      label: 'ปลาสวยงาม',
+      breeds: [
+        ['ปลากัด', 'ปลากัด'],
+        ['ปลาทอง', 'ปลาทอง'],
+        ['ปลาหางนกยูง', 'ปลาหางนกยูง'],
+        ['ปลาคาร์ป', 'ปลาคาร์ป'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    turtle: {
+      icon: '🐢',
+      label: 'เต่า',
+      breeds: [
+        ['เต่าซูคาต้า', 'เต่าซูคาต้า'],
+        ['เต่าญี่ปุ่น', 'เต่าญี่ปุ่น'],
+        ['เต่าดาว', 'เต่าดาว'],
+        ['__custom__', 'พิมพ์สายพันธุ์เอง...'],
+      ],
+    },
+    sugar_glider: {
+      icon: '🐿️',
+      label: 'ชูการ์ไกลเดอร์',
+      breeds: [
+        ['ชูการ์ไกลเดอร์', 'ชูการ์ไกลเดอร์'],
+        ['ไวท์เฟส', 'ชูการ์ไวท์เฟส'],
+        ['__custom__', 'พิมพ์ลักษณะเอง...'],
+      ],
+    },
+    hedgehog: {
+      icon: '🦔',
+      label: 'เม่นแคระ',
+      breeds: [
+        ['เม่นแคระ', 'เม่นแคระ'],
+        ['เม่นแคระเผือก', 'เม่นแคระสีขาว'],
+        ['__custom__', 'พิมพ์ลักษณะเอง...'],
+      ],
+    },
+    reptile: {
+      icon: '🦎',
+      label: 'สัตว์เลื้อยคลาน',
+      breeds: [
+        ['เบียร์ดดราก้อน', 'เบียร์ดดราก้อน'],
+        ['ตุ๊กแกเสือดาว', 'ตุ๊กแกเสือดาว'],
+        ['บอลไพธอน', 'งูบอลไพธอน'],
+        ['__custom__', 'พิมพ์ชนิดเอง...'],
+      ],
+    },
+    chicken: {
+      icon: '🐥',
+      label: 'ไก่ / เป็ด',
+      breeds: [
+        ['ไก่ซิลกี้', 'ไก่ซิลกี้'],
+        ['เป็ดคอลดัก', 'เป็ดคอลดัก'],
+        ['ไก่บ้าน', 'ไก่บ้าน'],
+        ['__custom__', 'พิมพ์ชนิดเอง...'],
+      ],
+    },
+    other: {
+      icon: '🐾',
+      label: 'สัตว์อื่นๆ',
+      breeds: [['__custom__', 'พิมพ์ชนิด / สายพันธุ์เอง...']],
+    },
+  };
+
+  const BREED_THAI_MAP = {
+    shiba: 'ชิบะ',
+    'retriever/golden': 'โกลเด้น',
+    corgi: 'คอร์กี้',
+    pomeranian: 'ปอมเมอเรเนียน',
+    poodle: 'พุดเดิ้ล',
+    beagle: 'บีเกิล',
+    husky: 'ไซบีเรียน',
+    chihuahua: 'ชิวาวา',
+    pug: 'ปั๊ก',
+    labrador: 'ลาบราดอร์',
+  };
+
   let currentWorldData = { pets: [], home: '', favoriteFoods: '', surroundings: '', dailyRoutine: '', boundaries: '' };
   let currentWorldPhotos = [];
   let pendingPreviewPhoto = '';
+
+  function syncBreedDropdown(speciesKey) {
+    const meta = PET_SPECIES[speciesKey] || PET_SPECIES.other;
+    const breedSel = document.getElementById('newPetBreed');
+    const customInput = document.getElementById('newPetCustomBreed');
+    if (!breedSel) return;
+    breedSel.innerHTML = '';
+    for (const [val, label] of meta.breeds) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      breedSel.appendChild(opt);
+    }
+    const isCustomOnly = meta.breeds.length === 1 && meta.breeds[0][0] === '__custom__';
+    breedSel.classList.toggle('hidden', isCustomOnly);
+    if (customInput) {
+      customInput.classList.toggle('hidden', !isCustomOnly);
+      if (!isCustomOnly) customInput.value = '';
+    }
+    const tagSel = document.getElementById('worldPhotoTagSelect');
+    if (tagSel && [...tagSel.options].some((o) => o.value === speciesKey)) {
+      tagSel.value = speciesKey;
+    }
+    const previewBtn = document.getElementById('previewPetPhotoBtn');
+    if (previewBtn) {
+      previewBtn.classList.toggle('hidden', speciesKey !== 'dog' && speciesKey !== 'cat');
+    }
+  }
+
+  document.getElementById('petSpeciesPicker')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('.pet-species-pill');
+    if (!pill) return;
+    const sp = pill.dataset.species || 'dog';
+    document.querySelectorAll('#petSpeciesPicker .pet-species-pill').forEach((b) => {
+      b.classList.toggle('active', b === pill);
+    });
+    const hiddenType = document.getElementById('newPetType');
+    if (hiddenType) hiddenType.value = sp;
+    syncBreedDropdown(sp);
+  });
+
+  document.getElementById('newPetBreed')?.addEventListener('change', (e) => {
+    const customInput = document.getElementById('newPetCustomBreed');
+    if (customInput) {
+      const showCustom = e.target.value === '__custom__';
+      customInput.classList.toggle('hidden', !showCustom);
+      if (showCustom) customInput.focus();
+    }
+  });
+
+  document.getElementById('worldPhotoTagSelect')?.addEventListener('change', (e) => {
+    const previewBtn = document.getElementById('previewPetPhotoBtn');
+    if (previewBtn) {
+      previewBtn.classList.toggle('hidden', e.target.value !== 'dog' && e.target.value !== 'cat');
+    }
+  });
+
+  syncBreedDropdown('dog');
 
   function renderWorldPets() {
     const listEl = document.getElementById('worldPetsList');
@@ -167,28 +371,39 @@
     if (countEl) countEl.textContent = `${pets.length} ตัว`;
     listEl.innerHTML = '';
     if (!pets.length) {
-      listEl.innerHTML = '<div class="help-text" style="padding:8px;">ยังไม่ได้เพิ่มสัตว์เลี้ยงประจำตัว — เพิ่มด้านล่างได้เลยครับ</div>';
+      listEl.innerHTML = '<div class="pet-empty-state">ยังไม่มีสัตว์เลี้ยงในบ้าน — เลือกชนิดด้านล่างแล้วเพิ่มน้องได้เลยครับ</div>';
       return;
     }
     for (const pet of pets) {
-      const row = document.createElement('div');
-      row.className = 'memory-item';
-      const info = document.createElement('span');
-      const icon = pet.type === 'cat' ? '🐱' : '🐶';
-      info.textContent = `${icon} ${pet.name}${pet.breed ? ` (${pet.breed})` : ''}${pet.notes ? ` — ${pet.notes}` : ''}`;
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'btn-subtle';
-      delBtn.style.cssText = 'padding:3px 9px;font-size:12px;';
-      delBtn.textContent = 'ลบ';
-      delBtn.addEventListener('click', async () => {
+      const meta = PET_SPECIES[pet.type] || PET_SPECIES.other;
+      const breedLabel = BREED_THAI_MAP[pet.breed] || pet.breed || meta.label;
+      const card = document.createElement('div');
+      card.className = 'pet-studio-card';
+      card.innerHTML = `
+        <div class="pet-studio-avatar">${meta.icon}</div>
+        <div class="pet-studio-info">
+          <div class="pet-studio-top">
+            <strong class="pet-studio-name"></strong>
+            <span class="pet-studio-badge"></span>
+          </div>
+          <div class="pet-studio-notes"></div>
+        </div>
+        <button type="button" class="pet-studio-del" aria-label="ลบสัตว์เลี้ยง">ลบ</button>
+      `;
+      card.querySelector('.pet-studio-name').textContent = pet.name;
+      card.querySelector('.pet-studio-badge').textContent = breedLabel;
+      const notesEl = card.querySelector('.pet-studio-notes');
+      if (pet.notes) {
+        notesEl.textContent = pet.notes;
+      } else {
+        notesEl.classList.add('hidden');
+      }
+      card.querySelector('.pet-studio-del').addEventListener('click', async () => {
         currentWorldData.pets = currentWorldData.pets.filter((p) => p.id !== pet.id);
         await saveWorldToServer();
         renderWorldPets();
       });
-      row.appendChild(info);
-      row.appendChild(delBtn);
-      listEl.appendChild(row);
+      listEl.appendChild(card);
     }
   }
 
@@ -197,10 +412,15 @@
     if (!grid) return;
     grid.innerHTML = '';
     if (!currentWorldPhotos.length) {
-      grid.innerHTML = '<div class="help-text" style="grid-column:1/-1;padding:8px;">ยังไม่มีรูปในคลัง — กด “สุ่มหาน้องที่ถูกใจ” หรืออัปโหลดรูปจริง เพื่อล็อกให้ AI ส่งรูปตัวเดิมเสมอครับ</div>';
+      grid.innerHTML = '<div class="pet-empty-state" style="grid-column:1/-1;">ยังไม่มีรูปในคลัง — กด “📷 อัปโหลดรูปจริง” เพื่อเก็บภาพน้องตัวจริงไว้ให้ AI ส่งได้ตลอดครับ</div>';
       return;
     }
-    const tagNames = { dog: 'หมา', cat: 'แมว', home: 'บ้าน/สวน', food: 'อาหาร', general: 'ทั่วไป' };
+    const tagNames = {
+      dog: 'น้องหมา', cat: 'น้องแมว', rabbit: 'กระต่าย', hamster: 'แฮมสเตอร์',
+      bird: 'นก', fish: 'ปลา', turtle: 'เต่า', sugar_glider: 'ชูการ์',
+      hedgehog: 'เม่นแคระ', reptile: 'สัตว์เลื้อยคลาน', chicken: 'ไก่/เป็ด',
+      other: 'สัตว์เลี้ยง', home: 'บ้าน/สวน', food: 'ของกิน', general: 'ทั่วไป',
+    };
     for (const ph of currentWorldPhotos) {
       const card = document.createElement('div');
       card.className = 'album-card world-photo-card';
@@ -270,17 +490,12 @@
 
   document.getElementById('openWorldBtn')?.addEventListener('click', openWorldModal);
 
-  document.getElementById('newPetType')?.addEventListener('change', (e) => {
-    const breedSel = document.getElementById('newPetBreed');
-    if (breedSel) breedSel.disabled = e.target.value === 'cat';
-    const tagSel = document.getElementById('worldPhotoTagSelect');
-    if (tagSel && (e.target.value === 'dog' || e.target.value === 'cat')) tagSel.value = e.target.value;
-  });
-
   document.getElementById('addPetBtn')?.addEventListener('click', async () => {
     const type = document.getElementById('newPetType')?.value || 'dog';
     const name = (document.getElementById('newPetName')?.value || '').trim();
-    const breed = type === 'dog' ? (document.getElementById('newPetBreed')?.value || '') : '';
+    const breedSelVal = document.getElementById('newPetBreed')?.value || '';
+    const customBreed = (document.getElementById('newPetCustomBreed')?.value || '').trim();
+    const breed = breedSelVal === '__custom__' || type === 'other' ? customBreed : breedSelVal;
     const notes = (document.getElementById('newPetNotes')?.value || '').trim();
     if (!name) return typeof showToast === 'function' && showToast('กรุณาใส่ชื่อสัตว์เลี้ยงก่อนครับ');
     currentWorldData.pets = currentWorldData.pets || [];
@@ -289,8 +504,9 @@
       await saveWorldToServer();
       document.getElementById('newPetName').value = '';
       document.getElementById('newPetNotes').value = '';
+      if (document.getElementById('newPetCustomBreed')) document.getElementById('newPetCustomBreed').value = '';
       renderWorldPets();
-      if (typeof showToast === 'function') showToast(`เพิ่ม "${name}" เข้าโลกส่วนตัวแล้วครับ`);
+      if (typeof showToast === 'function') showToast(`เพิ่ม "${name}" เข้าบ้านเรียบร้อยแล้วครับ`);
     } catch (err) {
       if (typeof showToast === 'function') showToast(err.message);
     }

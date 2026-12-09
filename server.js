@@ -607,14 +607,19 @@ const DEFAULT_WORLD = {
   boundaries: '',
 };
 
+const VALID_PET_TYPES = new Set([
+  'dog', 'cat', 'rabbit', 'hamster', 'bird', 'fish',
+  'turtle', 'sugar_glider', 'hedgehog', 'reptile', 'chicken', 'other',
+]);
+
 function sanitizeWorldPayload(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const pets = Array.isArray(src.pets)
     ? src.pets
-        .slice(0, 8)
+        .slice(0, 12)
         .map((p, idx) => ({
           id: String(p?.id || `pet_${Date.now()}_${idx}`).slice(0, 40),
-          type: p?.type === 'cat' ? 'cat' : p?.type === 'dog' ? 'dog' : 'other',
+          type: VALID_PET_TYPES.has(String(p?.type || '')) ? String(p.type) : 'other',
           name: String(p?.name || '').trim().slice(0, 40),
           breed: String(p?.breed || '').trim().slice(0, 40),
           notes: String(p?.notes || '').trim().slice(0, 140),
@@ -1601,7 +1606,11 @@ async function handleApi(req, res, urlObj) {
       const body = await readJsonBody(req);
       const imageData = sanitizeImageDataUrl(body.imageData, 1_800_000);
       if (!imageData) return sendJson(res, 400, { error: 'กรุณาเลือกรูปภาพที่ถูกต้อง (JPG/PNG/WebP) ครับ' });
-      const validTags = ['dog', 'cat', 'food', 'home', 'general'];
+      const validTags = [
+        'dog', 'cat', 'rabbit', 'hamster', 'bird', 'fish',
+        'turtle', 'sugar_glider', 'hedgehog', 'reptile', 'chicken', 'other',
+        'food', 'home', 'general',
+      ];
       const tag = validTags.includes(body.tag) ? body.tag : 'general';
       const label = String(body.label || '').trim().slice(0, 60);
       const breed = String(body.breed || '').trim().slice(0, 40);
