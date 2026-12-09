@@ -2464,6 +2464,10 @@ window.addEventListener('beforeinstallprompt', (e) => {
 });
 
 async function handleInstallApp() {
+  if (document.getElementById('installAppModal')) {
+    openModal('installAppModal');
+    return;
+  }
   if (deferredInstallPrompt) {
     deferredInstallPrompt.prompt();
     const { outcome } = await deferredInstallPrompt.userChoice;
