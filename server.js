@@ -389,7 +389,9 @@ function readJsonBody(req, limitBytes = 6 * 1024 * 1024) {
     req.on('data', (chunk) => {
       size += chunk.length;
       if (size > limitBytes) {
-        reject(new Error('ไฟล์หรือข้อความมีขนาดใหญ่เกินไป'));
+        const err = new Error('ไฟล์หรือข้อความมีขนาดใหญ่เกินไป');
+        err.statusCode = 413;
+        reject(err);
         req.destroy();
         return;
       }
@@ -400,7 +402,9 @@ function readJsonBody(req, limitBytes = 6 * 1024 * 1024) {
         const raw = Buffer.concat(chunks).toString('utf8');
         resolve(raw ? JSON.parse(raw) : {});
       } catch {
-        reject(new Error('รูปแบบข้อมูลไม่ถูกต้อง (Invalid JSON)'));
+        const err = new Error('รูปแบบข้อมูลไม่ถูกต้อง (Invalid JSON)');
+        err.statusCode = 400;
+        reject(err);
       }
     });
     req.on('error', reject);
@@ -2280,7 +2284,8 @@ const server = http.createServer(async (req, res) => {
       await handleApi(req, res, urlObj);
     } catch (err) {
       if (!res.headersSent) {
-        sendJson(res, 500, { error: err.message || 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' }, {}, req);
+        const code = Number(err.statusCode) >= 400 && Number(err.statusCode) < 600 ? Number(err.statusCode) : 500;
+        sendJson(res, code, { error: err.message || 'เกิดข้อผิดพลาดภายในเซิร์ฟเวอร์' }, {}, req);
       } else {
         try { res.end(); } catch {}
       }
