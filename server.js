@@ -44,6 +44,13 @@ const {
   DEFAULT_MODEL,
 } = require('./lib/gemini');
 const { generatePromptPayQrDataUrl } = require('./lib/promptpay');
+const {
+  getVapidPublicKey,
+  savePushSubscription,
+  removePushSubscription,
+  countUserPushSubscriptions,
+  sendPushToUser,
+} = require('./lib/push');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -171,6 +178,17 @@ async function triggerProactiveForPersona(user, persona, { bypassAntiSpam = fals
       message: serialized,
     });
 
+    // Real Messenger-style OS Web Push notification (works even when phone is locked / app closed)
+    const pushBody = serialized.content
+      ? serialized.content.replace(/\s+/g, ' ').slice(0, 140)
+      : '📷 ส่งรูปภาพถึงคุณ';
+    sendPushToUser(user.id, {
+      title: persona.name || 'คิดถึง',
+      body: pushBody,
+      personaId: Number(persona.id),
+      type: 'message',
+    }).catch(() => {});
+
     return serialized;
   } catch {
     pushUserEvent(user.id, 'proactive_typing_stop', { personaId: persona.id });
@@ -198,11 +216,21 @@ function computeNextCallAt(frequency = 'natural') {
 
 function startProactiveScheduler() {
   const timer = setInterval(async () => {
-    if (!sseClients.size) return;
+    const userIdSet = new Set();
+    for (const [uid, clients] of sseClients.entries()) {
+      if (clients && clients.size) userIdSet.add(Number(uid));
+    }
+    try {
+      const pushUsers = await dbAll('SELECT DISTINCT user_id FROM push_subscriptions LIMIT 200');
+      for (const row of pushUsers) {
+        if (row.user_id) userIdSet.add(Number(row.user_id));
+      }
+    } catch {}
+
+    if (!userIdSet.size) return;
     const now = Date.now();
 
-    for (const [userId, clients] of sseClients.entries()) {
-      if (!clients.size) continue;
+    for (const userId of userIdSet) {
       try {
         const user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
         if (!user) continue;
@@ -254,6 +282,12 @@ function startProactiveScheduler() {
                 relationship: persona.relationship,
                 avatarData: persona.avatar_data || '',
               });
+              sendPushToUser(userId, {
+                title: `📞 ${persona.name} โทรหาคุณ`,
+                body: 'แตะเพื่อเปิดแชทรับสายคุยกันได้เลย',
+                personaId: Number(persona.id),
+                type: 'call',
+              }).catch(() => {});
               break;
             }
           }
@@ -2002,6 +2036,55 @@ async function handleApi(req, res, urlObj) {
       letterText,
     });
     return sendJson(res, 200, { reply: reply.text, personaName: persona.name });
+  }
+
+  // ================= v8.5 REAL MESSENGER-STYLE WEB PUSH NOTIFICATIONS =================
+  if (method === 'GET' && pathname === '/api/push/vapid-public-key') {
+    const publicKey = await getVapidPublicKey();
+    const deviceCount = await countUserPushSubscriptions(user.id);
+    return sendJson(res, 200, { publicKey, deviceCount });
+  }
+
+  if (method === 'POST' && pathname === '/api/push/subscribe') {
+    const body = await readJsonBody(req);
+    try {
+      await savePushSubscription(user.id, body.subscription || body, req.headers['user-agent'] || '');
+      const deviceCount = await countUserPushSubscriptions(user.id);
+      return sendJson(res, 200, { ok: true, deviceCount });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message || 'ไม่สามารถบันทึกการแจ้งเตือนได้' });
+    }
+  }
+
+  if (method === 'POST' && pathname === '/api/push/unsubscribe') {
+    const body = await readJsonBody(req);
+    await removePushSubscription(user.id, body.endpoint || '');
+    const deviceCount = await countUserPushSubscriptions(user.id);
+    return sendJson(res, 200, { ok: true, deviceCount });
+  }
+
+  if (method === 'POST' && pathname === '/api/push/test') {
+    const body = await readJsonBody(req);
+    const personaId = Number(body.personaId || 0);
+    const persona = personaId
+      ? await dbGet('SELECT id, name, relationship FROM personas WHERE id = ? AND user_id = ?', [personaId, user.id])
+      : await dbGet('SELECT id, name, relationship FROM personas WHERE user_id = ? ORDER BY id ASC LIMIT 1', [user.id]);
+    const title = persona?.name || 'คิดถึง';
+    const preview = `${user.nickname ? user.nickname + ' ' : ''}ทำอะไรอยู่ คิดถึงนะ ทักมาทดสอบแจ้งเตือนเฉยๆ 🥰`;
+    const result = await sendPushToUser(user.id, {
+      title,
+      body: preview,
+      personaId: persona ? Number(persona.id) : null,
+      type: 'test',
+    });
+    return sendJson(res, 200, {
+      ok: true,
+      sent: result.sent,
+      total: result.total,
+      title,
+      body: preview,
+      personaId: persona ? Number(persona.id) : null,
+    });
   }
 
   // Photo Album Gallery (v3.0)

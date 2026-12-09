@@ -263,17 +263,36 @@ async function run() {
     assert.ok(wallGet.json.entries.some((e) => e.displayName === 'พี่เมย์'));
     await req(`/api/gratitude-wall/${wallPost.json.entry.id}`, { method: 'DELETE', headers: { Cookie: cookieA } });
 
-    console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World, Moods, Gratitude & Photos...');
+    console.log('[QA-PUSH 4.95] Testing Web Push VAPID Key Generation, Subscription & CASCADE...');
+    const vapidRes = await req('/api/push/vapid-public-key', { headers: { Cookie: cookieA } });
+    assert.strictEqual(vapidRes.status, 200);
+    assert.ok(vapidRes.json.publicKey && vapidRes.json.publicKey.length > 40, 'VAPID public key must auto-generate');
+    const subRes = await req('/api/push/subscribe', {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({
+        subscription: {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint-123',
+          keys: { p256dh: 'BTestKeyP256dh1234567890', auth: 'TestAuth123' },
+        },
+      }),
+    });
+    assert.strictEqual(subRes.status, 200);
+    assert.strictEqual(subRes.json.deviceCount, 1);
+
+    console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World, Moods, Gratitude, Push & Photos...');
     const delA = await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: cookieA } });
     assert.strictEqual(delA.status, 200);
     const leftWorld = await dbGet('SELECT persona_id FROM persona_world WHERE persona_id = ?', [personaId]);
     const leftPhoto = await dbGet('SELECT id FROM persona_world_photos WHERE persona_id = ?', [personaId]);
     const leftMood = await dbGet('SELECT id FROM mood_logs WHERE user_id = ?', [regA.json.user.id]);
     const leftGrat = await dbGet('SELECT id FROM gratitude_notes WHERE user_id = ?', [regA.json.user.id]);
+    const leftPush = await dbGet('SELECT id FROM push_subscriptions WHERE user_id = ?', [regA.json.user.id]);
     assert.strictEqual(leftWorld, null, 'persona_world must cascade delete');
     assert.strictEqual(leftPhoto, null, 'persona_world_photos must cascade delete');
     assert.strictEqual(leftMood, null, 'mood_logs must cascade delete');
     assert.strictEqual(leftGrat, null, 'gratitude_notes must cascade delete');
+    assert.strictEqual(leftPush, null, 'push_subscriptions must cascade delete');
 
     console.log('✅ ALL DUAL WEB + APP & PERSISTENT WORLD QA TESTS PASSED!');
   } finally {

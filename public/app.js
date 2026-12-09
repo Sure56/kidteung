@@ -1330,15 +1330,33 @@ async function refreshMemoryList() {
   }
 }
 
-// ================= DESKTOP NOTIFICATIONS, REPORT & VOICE CALL =================
-function showDesktopNotification(title, body, icon) {
+// ================= DESKTOP & MOBILE NOTIFICATIONS, REPORT & VOICE CALL =================
+function showDesktopNotification(title, body, icon, personaId = null) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   if (document.visibilityState === 'visible' && document.hasFocus()) return;
+  const cleanBody = String(body || '').slice(0, 140);
+  const opts = {
+    body: cleanBody,
+    icon: icon && icon.startsWith('http') ? icon : '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: `kidteung-msg-${personaId || 'general'}`,
+    renotify: true,
+    vibrate: [100, 50, 100],
+    data: { url: personaId ? `/?persona=${personaId}` : '/', personaId },
+  };
   try {
-    const n = new Notification(title, {
-      body: String(body || '').slice(0, 120),
-      icon: icon || '/icon.svg',
-    });
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title || 'คิดถึง', opts))
+        .catch(() => {
+          try {
+            const n = new Notification(title || 'คิดถึง', { body: cleanBody, icon: '/icon-192.png' });
+            n.onclick = () => { window.focus(); n.close(); };
+          } catch {}
+        });
+      return;
+    }
+    const n = new Notification(title || 'คิดถึง', { body: cleanBody, icon: '/icon-192.png' });
     n.onclick = () => {
       window.focus();
       n.close();
@@ -1807,13 +1825,22 @@ function connectEventStream() {
         }
         playChime('receive');
         renderContacts();
-        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data);
+        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data, personaId);
       } else {
         unreadCounts.set(personaId, (unreadCounts.get(personaId) || 0) + 1);
         renderContacts();
         playChime('receive');
-        showToast(`${personaName || 'คนที่คิดถึง'} ส่งข้อความถึงคุณ`);
-        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data);
+        if (typeof window.showMessengerBanner === 'function') {
+          window.showMessengerBanner({
+            personaId,
+            name: personaName || 'คนที่คิดถึง',
+            text: message.content || '📷 ส่งรูปภาพถึงคุณ',
+            avatar: p?.avatar_data || '',
+          });
+        } else {
+          showToast(`${personaName || 'คนที่คิดถึง'} ส่งข้อความถึงคุณ`);
+        }
+        showDesktopNotification(personaName || 'คิดถึง', message.content || 'ส่งรูปภาพถึงคุณ', p?.avatar_data, personaId);
       }
     } catch {}
   });
@@ -2339,9 +2366,12 @@ function bindEvents() {
     const notifBtn = document.getElementById('enableNotifBtn');
     const notifStatus = document.getElementById('notifStatusText');
     if (perm === 'granted') {
-      if (notifStatus) notifStatus.textContent = 'เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้ว';
+      if (notifStatus) notifStatus.textContent = 'เปิดแจ้งเตือนเด้งบนมือถือเรียบร้อยแล้ว (รับได้แม้ปิดแอป)';
       if (notifBtn) notifBtn.textContent = 'เปิดอยู่แล้ว';
-      showToast('เปิดแจ้งเตือนเด้งบนหน้าจอเรียบร้อยแล้วครับ');
+      if (typeof window.subscribeToWebPush === 'function') {
+        await window.subscribeToWebPush({ quiet: true });
+      }
+      showToast('เปิดแจ้งเตือนเด้งเหมือน Messenger เรียบร้อยแล้วครับ 🔔');
     } else {
       if (perm === 'denied') {
         if (notifStatus) notifStatus.textContent = 'เบราว์เซอร์บล็อกแจ้งเตือนอยู่ (เปิดได้ที่ไอคอนรูปกุญแจข้าง URL)';

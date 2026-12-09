@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kidteung-static-v840';
+const CACHE_NAME = 'kidteung-static-v850';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -46,5 +46,67 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(event.request).then((hit) => hit || caches.match('/index.html')))
+  );
+});
+
+// ================= v8.5 MESSENGER-STYLE PHONE PUSH NOTIFICATIONS =================
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'คิดถึง',
+    body: 'มีข้อความใหม่ถึงคุณ',
+    url: '/',
+    tag: 'kidteung-msg',
+    personaId: null,
+    type: 'message',
+  };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') data = { ...data, ...parsed };
+    }
+  } catch {
+    try {
+      const text = event.data ? event.data.text() : '';
+      if (text) data.body = text;
+    } catch {}
+  }
+
+  const options = {
+    body: data.body,
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: data.tag || `kidteung-msg-${data.personaId || 'general'}`,
+    renotify: true,
+    vibrate: data.type === 'call' ? [250, 120, 250, 120, 250] : [100, 50, 100],
+    requireInteraction: data.type === 'call',
+    data: {
+      url: data.url || (data.personaId ? `/?persona=${data.personaId}` : '/'),
+      personaId: data.personaId || null,
+    },
+  };
+
+  event.waitUntil(self.registration.showNotification(data.title || 'คิดถึง', options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+  const personaId = event.notification.data && event.notification.data.personaId;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if (personaId) {
+            client.postMessage({ type: 'OPEN_PERSONA_CHAT', personaId });
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });

@@ -658,3 +658,198 @@
     if (gsiInitialized || tries >= 25) clearInterval(gsiTimer);
   }, 400);
 })();
+
+// =====================================================================
+// v8.5 — REAL MESSENGER-STYLE PHONE PUSH NOTIFICATIONS & FLOATING BANNER
+// =====================================================================
+(() => {
+  let bannerTimer = null;
+  let pushSubscribedOnce = false;
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; i += 1) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  function showMessengerBanner({ personaId, name, text, avatar } = {}) {
+    let el = document.getElementById('messengerNotifBanner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'messengerNotifBanner';
+      el.className = 'messenger-notif-banner hidden';
+      el.setAttribute('role', 'button');
+      el.setAttribute('tabindex', '0');
+      document.body.appendChild(el);
+    }
+
+    const initial = String(name || 'ค').trim().charAt(0) || 'ค';
+    const avatarHtml = avatar
+      ? `<img src="${avatar}" alt="" />`
+      : `<span>${initial}</span>`;
+
+    el.innerHTML = `
+      <div class="mnb-avatar">
+        ${avatarHtml}
+        <span class="mnb-dot"></span>
+      </div>
+      <div class="mnb-body">
+        <div class="mnb-top">
+          <strong class="mnb-name"></strong>
+          <span class="mnb-time">เมื่อสักครู่</span>
+        </div>
+        <div class="mnb-text"></div>
+      </div>
+      <button type="button" class="mnb-close" aria-label="ปิด">✕</button>
+    `;
+    el.querySelector('.mnb-name').textContent = name || 'คิดถึง';
+    el.querySelector('.mnb-text').textContent = String(text || 'ส่งข้อความถึงคุณ').slice(0, 120);
+
+    el.onclick = (e) => {
+      if (e.target.closest('.mnb-close')) {
+        el.classList.remove('show');
+        setTimeout(() => el.classList.add('hidden'), 260);
+        return;
+      }
+      el.classList.remove('show');
+      setTimeout(() => el.classList.add('hidden'), 220);
+      if (personaId && typeof selectPersona === 'function') {
+        selectPersona(Number(personaId));
+      }
+    };
+
+    try {
+      if (navigator.vibrate) navigator.vibrate([45, 30, 45]);
+    } catch {}
+
+    el.classList.remove('hidden');
+    requestAnimationFrame(() => el.classList.add('show'));
+
+    if (bannerTimer) clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => el.classList.add('hidden'), 280);
+    }, 5500);
+  }
+  window.showMessengerBanner = showMessengerBanner;
+
+  async function subscribeToWebPush({ quiet = false } = {}) {
+    try {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        if (!quiet && typeof showToast === 'function') {
+          showToast('อุปกรณ์นี้รองรับแจ้งเตือนในแอป (บน iPhone ให้กด "เพิ่มไปยังหน้าจอโฮม" ก่อนเปิดแจ้งเตือน)');
+        }
+        return false;
+      }
+      if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+
+      const reg = await navigator.serviceWorker.ready;
+      const keyData = await api('/api/push/vapid-public-key');
+      if (!keyData?.publicKey) return false;
+
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+        });
+      }
+      await api('/api/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify({ subscription: sub.toJSON() }),
+      });
+      pushSubscribedOnce = true;
+      return true;
+    } catch (err) {
+      if (!quiet && typeof showToast === 'function') {
+        showToast('เปิดแจ้งเตือนในแอปแล้ว (Push พื้นหลัง: ' + (err.message || 'ไม่รองรับ') + ')');
+      }
+      return false;
+    }
+  }
+  window.subscribeToWebPush = subscribeToWebPush;
+
+  // Listen for Service Worker notification clicks -> jump straight to that character's chat
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type === 'OPEN_PERSONA_CHAT' && event.data.personaId) {
+        if (typeof selectPersona === 'function') {
+          selectPersona(Number(event.data.personaId));
+        }
+      }
+    });
+  }
+
+  // Inject "🔔 ทดสอบแจ้งเตือน" button next to #enableNotifBtn in Profile Settings
+  function injectTestPushButton() {
+    const enableBtn = document.getElementById('enableNotifBtn');
+    if (!enableBtn || document.getElementById('testPhonePushBtn')) return;
+    const testBtn = document.createElement('button');
+    testBtn.type = 'button';
+    testBtn.id = 'testPhonePushBtn';
+    testBtn.className = 'btn-secondary btn-sm';
+    testBtn.style.marginLeft = '6px';
+    testBtn.textContent = '🔔 ทดสอบเด้งแจ้งเตือน';
+    testBtn.addEventListener('click', async () => {
+      if ('Notification' in window && Notification.permission === 'default') {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+          await subscribeToWebPush({ quiet: true });
+        }
+      } else if ('Notification' in window && Notification.permission === 'granted') {
+        await subscribeToWebPush({ quiet: true });
+      }
+      try {
+        const activeId = typeof activePersonaId !== 'undefined' ? activePersonaId : null;
+        const res = await api('/api/push/test', {
+          method: 'POST',
+          body: JSON.stringify({ personaId: activeId }),
+        });
+        const p = typeof personas !== 'undefined' ? personas.find((x) => x.id === res.personaId) : null;
+        if (typeof playChime === 'function') playChime('receive');
+        showMessengerBanner({
+          personaId: res.personaId,
+          name: res.title || 'คิดถึง',
+          text: res.body || 'ทดสอบแจ้งเตือนเหมือน Messenger 🥰',
+          avatar: p?.avatar_data || '',
+        });
+        if (res.sent > 0 && typeof showToast === 'function') {
+          showToast('ส่งแจ้งเตือนเข้ามือถือแล้วครับ! (ลองล็อกหน้าจอไว้จะเด้งขึ้นเหมือน Messenger เลย)');
+        }
+      } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'ทดสอบไม่สำเร็จ');
+      }
+    });
+    enableBtn.insertAdjacentElement('afterend', testBtn);
+  }
+
+  // Auto-subscribe silently after user logs in if permission is already granted,
+  // and handle ?persona=<id> deep-link from clicking a phone notification
+  let bootChecks = 0;
+  const pushBootTimer = setInterval(() => {
+    bootChecks += 1;
+    injectTestPushButton();
+    const loggedIn = typeof currentUser !== 'undefined' && currentUser && currentUser.id;
+    if (loggedIn) {
+      if (!pushSubscribedOnce && 'Notification' in window && Notification.permission === 'granted') {
+        subscribeToWebPush({ quiet: true });
+      }
+      const params = new URLSearchParams(window.location.search);
+      const targetPersona = Number(params.get('persona') || 0);
+      if (targetPersona && typeof selectPersona === 'function' && typeof personas !== 'undefined' && personas.length) {
+        if (personas.some((p) => Number(p.id) === targetPersona)) {
+          selectPersona(targetPersona);
+          window.history.replaceState({}, '', '/');
+        }
+      }
+      clearInterval(pushBootTimer);
+    } else if (bootChecks >= 30) {
+      clearInterval(pushBootTimer);
+    }
+  }, 600);
+})();
