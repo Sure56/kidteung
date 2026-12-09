@@ -921,9 +921,20 @@ async function handleApi(req, res, urlObj) {
     let user = await dbGet('SELECT * FROM users WHERE google_sub = ?', [sub]);
     let isNewUser = false;
 
+    function cleanGoogleNickname(raw) {
+      let s = String(raw || '').trim();
+      // Strip leading student/employee IDs like "056-" or "650123_"
+      s = s.replace(/^[0-9]{1,12}[\s\-_.:/]+/, '');
+      // Strip formal Thai titles so AI calls the user warmly
+      s = s.replace(/^(นางสาว|นาย|นาง|ด\.ช\.|ด\.ญ\.|เด็กชาย|เด็กหญิง|คุณ)\s*/i, '');
+      // Take first token if full name has spaces
+      const first = s.split(/\s+/)[0] || s;
+      return first.trim().slice(0, 40) || 'เพื่อนใหม่';
+    }
+
     if (!user) {
       isNewUser = true;
-      const baseName = String(tokenInfo.given_name || tokenInfo.name || 'เพื่อนใหม่').trim().slice(0, 60);
+      const baseName = cleanGoogleNickname(tokenInfo.given_name || tokenInfo.name || 'เพื่อนใหม่');
       const uniqueUsername = `g_${sub.slice(-10)}_${Date.now().toString(36).slice(-4)}`.slice(0, 32);
       const pwHash = hashPassword(generateToken());
       const info = await dbRun(

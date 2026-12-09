@@ -2464,3 +2464,16 @@ select {
     grid-template-columns: 1fr;
   }
 }
+
+/* Fix sidebar footer wrapping ("ลงมือ / ถือ" -> clean 1-line pills) */
+.sidebar-bottom-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+.sidebar-mini {
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 2px 4px;
+}
