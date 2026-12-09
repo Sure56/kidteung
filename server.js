@@ -453,7 +453,7 @@ async function createStarterPersona(userId, nickname) {
   );
 
   const personaId = Number(result.lastInsertRowid);
-  const welcomeMsg = `ว่าไง${nickname || 'หลาน'} คิดถึงยายเหรอ วันนี้เป็นยังไงบ้าง เหนื่อยไหม มาเล่าให้ยายฟังได้นะลูก`;
+  const welcomeMsg = `ว่าไง${nickname || 'หลาน'} คิดถึงยายเหรอ เจ้าด่างก็นอนรออยู่หน้าบ้านนะ วันนี้เป็นยังไงบ้าง เหนื่อยไหม มาเล่าให้ยายฟังได้นะลูก`;
   await dbRun(
     'INSERT INTO messages (persona_id, user_id, role, content_enc) VALUES (?, ?, ?, ?)',
     [personaId, userId, 'assistant', encryptText(welcomeMsg)]
@@ -569,7 +569,7 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, {
       ok: true,
       app: 'KidTeung',
-      version: '7.1.0',
+      version: '8.0.0',
       zeroApiReady: true,
       securityHardened: true,
       dbMode: isPostgres ? 'postgres-cloud' : 'sqlite-local',
@@ -597,6 +597,24 @@ async function handleApi(req, res, urlObj) {
         link: process.env.DONATE_LINK || '',
         promptpay: (process.env.DONATE_PROMPTPAY || '').trim(),
       },
+    });
+  }
+
+  // Public Wall of Gratitude (v8.0 — warm community thank-you wall, no login required to view!)
+  if (method === 'GET' && pathname === '/api/gratitude-wall') {
+    const rows = await dbAll(
+      'SELECT id, display_name, message, created_at FROM gratitude_wall ORDER BY id DESC LIMIT 20'
+    );
+    const entries = rows.map((r) => ({
+      id: Number(r.id),
+      displayName: r.display_name || 'ผู้ใจดีไม่ประสงค์ออกนาม',
+      message: r.message || '',
+      createdAt: r.created_at,
+    }));
+    const countRow = await dbGet('SELECT COUNT(*) AS cnt FROM gratitude_wall');
+    return sendJson(res, 200, {
+      entries,
+      totalCount: Number(countRow?.cnt || entries.length),
     });
   }
 
@@ -960,6 +978,120 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 201, { ok: true });
   }
 
+  // v8.0 Daily Heart Mood Check-in, Private Gratitude Jar & Wall of Gratitude
+  if (method === 'GET' && pathname === '/api/moods') {
+    const rows = await dbAll(
+      'SELECT id, mood_key, mood_label, day_key, created_at FROM mood_logs WHERE user_id = ? ORDER BY id DESC LIMIT 30',
+      [user.id]
+    );
+    const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const todayEntry = rows.find((r) => r.day_key === todayKey) || null;
+    return sendJson(res, 200, {
+      todayKey,
+      checkedInToday: Boolean(todayEntry),
+      todayMood: todayEntry
+        ? { id: Number(todayEntry.id), moodKey: todayEntry.mood_key, moodLabel: todayEntry.mood_label, dayKey: todayEntry.day_key }
+        : null,
+      moods: rows.map((r) => ({
+        id: Number(r.id),
+        moodKey: r.mood_key,
+        moodLabel: r.mood_label,
+        dayKey: r.day_key,
+        createdAt: r.created_at,
+      })),
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/moods') {
+    if (!checkRateLimit(`mood:${user.id}`, 20, 60 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'บันทึกอารมณ์ถี่เกินไป กรุณารอสักครู่ครับ' });
+    }
+    const body = await readJsonBody(req);
+    const allowedMoods = {
+      sunny: 'สดใส',
+      calm: 'เฉยๆ สบายดี',
+      tired: 'เหนื่อยจัง',
+      lonely: 'คิดถึง/เหงา',
+      stressed: 'เครียด/กังวล',
+    };
+    const moodKey = Object.prototype.hasOwnProperty.call(allowedMoods, body.moodKey) ? body.moodKey : 'calm';
+    const moodLabel = allowedMoods[moodKey];
+    const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    const info = await dbRun(
+      'INSERT INTO mood_logs (user_id, mood_key, mood_label, day_key) VALUES (?, ?, ?, ?)',
+      [user.id, moodKey, moodLabel, dayKey]
+    );
+    return sendJson(res, 201, {
+      mood: { id: Number(info.lastInsertRowid), moodKey, moodLabel, dayKey },
+    });
+  }
+
+  if (method === 'GET' && pathname === '/api/gratitude') {
+    const rows = await dbAll(
+      'SELECT id, note_enc, created_at FROM gratitude_notes WHERE user_id = ? ORDER BY id DESC LIMIT 40',
+      [user.id]
+    );
+    return sendJson(res, 200, {
+      notes: rows.map((r) => ({
+        id: Number(r.id),
+        note: decryptText(r.note_enc),
+        createdAt: r.created_at,
+      })),
+    });
+  }
+
+  if (method === 'POST' && pathname === '/api/gratitude') {
+    if (!checkRateLimit(`grat:${user.id}`, 30, 60 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'บันทึกถี่เกินไป กรุณารอสักครู่ครับ' });
+    }
+    const body = await readJsonBody(req);
+    const note = String(body.note || '').trim().slice(0, 220);
+    if (!note) return sendJson(res, 400, { error: 'กรุณาพิมพ์เรื่องดีๆ วันนี้ก่อนบันทึกครับ' });
+    const info = await dbRun(
+      'INSERT INTO gratitude_notes (user_id, note_enc) VALUES (?, ?)',
+      [user.id, encryptText(note)]
+    );
+    return sendJson(res, 201, {
+      item: { id: Number(info.lastInsertRowid), note, createdAt: new Date().toISOString() },
+    });
+  }
+
+  const gratDelMatch = pathname.match(/^\/api\/gratitude\/(\d+)$/);
+  if (method === 'DELETE' && gratDelMatch) {
+    const noteId = Number(gratDelMatch[1]);
+    await dbRun('DELETE FROM gratitude_notes WHERE id = ? AND user_id = ?', [noteId, user.id]);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (method === 'POST' && pathname === '/api/gratitude-wall') {
+    if (!checkRateLimit(`gwall:${user.id}`, 5, 60 * 60 * 1000)) {
+      return sendJson(res, 429, { error: 'ฝากข้อความบนกำแพงขอบคุณถี่เกินไป กรุณารอสักครู่ครับ' });
+    }
+    const body = await readJsonBody(req);
+    const displayName = String(body.displayName || '').trim().slice(0, 40) || 'ผู้ใจดีไม่ประสงค์ออกนาม';
+    const message = String(body.message || '').trim().slice(0, 140);
+    if (!message) return sendJson(res, 400, { error: 'กรุณาพิมพ์ข้อความให้กำลังใจก่อนส่งครับ' });
+    const info = await dbRun(
+      'INSERT INTO gratitude_wall (user_id, display_name, message) VALUES (?, ?, ?)',
+      [user.id, displayName, message]
+    );
+    return sendJson(res, 201, {
+      entry: {
+        id: Number(info.lastInsertRowid),
+        displayName,
+        message,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  const wallDelMatch = pathname.match(/^\/api\/gratitude-wall\/(\d+)$/);
+  if (method === 'DELETE' && wallDelMatch) {
+    const entryId = Number(wallDelMatch[1]);
+    await dbRun('DELETE FROM gratitude_wall WHERE id = ? AND user_id = ?', [entryId, user.id]);
+    return sendJson(res, 200, { ok: true });
+  }
+
   // Supporter Realism Mode (Free 7-day trial or voluntary supporter activation)
   if (method === 'POST' && pathname === '/api/supporter/start-trial') {
     const until = Date.now() + 7 * 24 * 60 * 60 * 1000;
@@ -1216,7 +1348,20 @@ async function handleApi(req, res, urlObj) {
     if (method === 'GET') {
       const world = await getPersonaWorld(personaId, user.id);
       const photos = await getPersonaWorldPhotos(personaId, user.id);
-      return sendJson(res, 200, { world, photos });
+      const pMeta = await dbGet('SELECT created_at FROM personas WHERE id = ? AND user_id = ?', [personaId, user.id]);
+      const msgCnt = await dbGet('SELECT COUNT(*) AS cnt FROM messages WHERE persona_id = ? AND user_id = ?', [personaId, user.id]);
+      const memCnt = await dbGet('SELECT COUNT(*) AS cnt FROM persona_memories WHERE persona_id = ? AND user_id = ?', [personaId, user.id]);
+      const createdMs = pMeta?.created_at ? new Date(String(pMeta.created_at).includes('T') ? pMeta.created_at : String(pMeta.created_at).replace(' ', 'T') + 'Z').getTime() : Date.now();
+      const daysTogether = Math.max(1, Math.ceil((Date.now() - (Number.isNaN(createdMs) ? Date.now() : createdMs)) / (24 * 60 * 60 * 1000)));
+      return sendJson(res, 200, {
+        world,
+        photos,
+        stats: {
+          daysTogether,
+          totalMessages: Number(msgCnt?.cnt || 0),
+          totalMemories: Number(memCnt?.cnt || 0),
+        },
+      });
     }
     if (method === 'PATCH') {
       const body = await readJsonBody(req);

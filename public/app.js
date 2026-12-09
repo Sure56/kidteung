@@ -484,12 +484,13 @@ function renderContacts() {
       : escapeHtml(p.name.trim().slice(0, 2));
 
     const unread = unreadCounts.get(p.id) || 0;
+    const timeLabel = p.lastMessageAt ? formatTime(p.lastMessageAt) : '';
     el.innerHTML = `
       <div class="avatar-circle">${avatarHtml}</div>
       <div class="contact-meta">
         <div class="contact-name-row">
           <span class="contact-name">${escapeHtml(p.name)}</span>
-          <span class="contact-rel">${escapeHtml(p.relationship)}</span>
+          <span class="contact-time">${escapeHtml(timeLabel)}</span>
         </div>
         <div class="contact-preview-row">
           <div class="contact-preview">${escapeHtml(p.lastMessagePreview || 'เริ่มคุยกันได้เลย')}</div>
@@ -686,6 +687,15 @@ function renderMessages(opts = {}) {
       });
       actions.appendChild(starBtn);
 
+      if (m.content) {
+        const speakBtn = document.createElement('button');
+        speakBtn.type = 'button';
+        speakBtn.className = 'unsend-btn';
+        speakBtn.textContent = '🔊 ฟัง';
+        speakBtn.addEventListener('click', () => window.ktSpeakMessage?.(m.content, speakBtn));
+        actions.appendChild(speakBtn);
+      }
+
       const reportBtn = document.createElement('button');
       reportBtn.type = 'button';
       reportBtn.className = 'unsend-btn';
@@ -831,6 +841,7 @@ async function handleSendMessage(e) {
     // 4. Wait for API reply, then deliver 1–3 human bubbles sequentially (v2.0)
     const result = await apiPromise;
     if (!result.ok) throw result.err;
+    window.KidTeungV8?.onMessageSent?.();
 
     const replyList =
       Array.isArray(result.data.assistantMessages) && result.data.assistantMessages.length
@@ -924,6 +935,7 @@ async function handleUnsendMessage(msgId) {
 
     const result = await apiPromise;
     if (!result.ok) throw result.err;
+    window.KidTeungV8?.onMessageSent?.();
 
     if (result.data.reactionMessage) {
       const desiredTypingMs = calcHumanTypingMs(result.data.reactionMessage.content);
@@ -1169,6 +1181,7 @@ async function sendVoiceNotePayload(audioDataUrl) {
 
     const result = await apiPromise;
     if (!result.ok) throw result.err;
+    window.KidTeungV8?.onMessageSent?.();
 
     const replyList =
       Array.isArray(result.data.assistantMessages) && result.data.assistantMessages.length
@@ -1850,6 +1863,7 @@ async function enterApp(user) {
   await loadPersonas(false);
   connectEventStream();
   window.KidTeungV5?.checkPinLock?.();
+  window.KidTeungV8?.onAppEntered?.();
 }
 
 function enterLanding() {
@@ -1858,6 +1872,7 @@ function enterLanding() {
   if (callActive) hangupVoiceCall();
   window.KidTeungV5?.stopAmbientSound?.();
   window.KidTeungV5?.stopBreathing?.();
+  window.KidTeungV8?.stopAll?.();
   unreadCounts.clear();
   activePersonaId = null;
   personas = [];
@@ -1930,7 +1945,8 @@ function bindEvents() {
 
   messageForm.addEventListener('submit', handleSendMessage);
   messageInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    // On desktop Enter sends; on narrow mobile keyboards Enter makes a newline so users never send half-typed text!
+    if (e.key === 'Enter' && !e.shiftKey && window.innerWidth > 860) {
       e.preventDefault();
       handleSendMessage(e);
     }

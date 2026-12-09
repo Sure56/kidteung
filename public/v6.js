@@ -242,6 +242,11 @@
       const data = await api(`/api/personas/${activePersonaId}/world`);
       currentWorldData = data.world || { pets: [], home: '', favoriteFoods: '', surroundings: '', dailyRoutine: '', boundaries: '' };
       currentWorldPhotos = data.photos || [];
+      const bondEl = document.getElementById('worldBondStrip');
+      if (bondEl && data.stats) {
+        bondEl.textContent = `🤍 อยู่เป็นเพื่อนกันมาแล้ว ${data.stats.daysTogether} วัน • คุยกันแล้ว ${data.stats.totalMessages} ข้อความ • ความทรงจำ ${data.stats.totalMemories} เรื่อง`;
+        bondEl.classList.remove('hidden');
+      }
       document.getElementById('worldHomeInput').value = currentWorldData.home || '';
       document.getElementById('worldFoodInput').value = currentWorldData.favoriteFoods || '';
       document.getElementById('worldSurroundingsInput').value = currentWorldData.surroundings || '';

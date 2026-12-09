@@ -47,7 +47,7 @@ async function run() {
     assert.ok(swRes.text.includes('/v6.js'), 'Service Worker must cache /v6.js');
     assert.ok(swRes.text.includes("url.pathname.startsWith('/api/')"), 'Service Worker must never cache /api/');
 
-    for (const asset of ['/', '/index.html', '/style.css', '/audio-engine.js', '/i18n.js', '/app.js', '/v5.js', '/v6.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) {
+    for (const asset of ['/', '/index.html', '/privacy.html', '/style.css', '/audio-engine.js', '/i18n.js', '/app.js', '/v5.js', '/v6.js', '/v8.js', '/icon.svg', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png']) {
       const aRes = await req(asset, { headers: { 'Accept-Encoding': 'gzip' } });
       assert.strictEqual(aRes.status, 200, `Asset ${asset} must return 200`);
     }
@@ -229,13 +229,51 @@ async function run() {
     assert.ok(expRes.text.includes('ความทรงจำจากแอป คิดถึง'), 'Export must return UTF-8 keepsake text');
     await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: newRecCookie } });
 
-    console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World & Photos...');
+    console.log('[QA-V8 4.9] Testing Daily Mood Check-in, Private Gratitude Jar & Wall of Gratitude...');
+    const moodPost = await req('/api/moods', {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ moodKey: 'tired' }),
+    });
+    assert.strictEqual(moodPost.status, 201);
+    const moodGet = await req('/api/moods', { headers: { Cookie: cookieA } });
+    assert.strictEqual(moodGet.status, 200);
+    assert.strictEqual(moodGet.json.checkedInToday, true);
+
+    const gratPost = await req('/api/gratitude', {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ note: 'วันนี้ได้กินข้าวอร่อยๆ และพักสายตา' }),
+    });
+    assert.strictEqual(gratPost.status, 201);
+    const gratId = gratPost.json.item.id;
+    // User B tries to delete User A's gratitude note -> must NOT delete!
+    await req(`/api/gratitude/${gratId}`, { method: 'DELETE', headers: { Cookie: cookieB } });
+    const gratAfterB = await req('/api/gratitude', { headers: { Cookie: cookieA } });
+    assert.ok(gratAfterB.json.notes.some((n) => n.id === gratId), 'User B must NOT delete User A gratitude note');
+
+    const wallPost = await req('/api/gratitude-wall', {
+      method: 'POST',
+      headers: { Cookie: cookieA },
+      body: JSON.stringify({ displayName: 'พี่เมย์', message: 'ขอบคุณที่สร้างพื้นที่อบอุ่นนี้นะครับ' }),
+    });
+    assert.strictEqual(wallPost.status, 201);
+    const wallGet = await req('/api/gratitude-wall');
+    assert.strictEqual(wallGet.status, 200);
+    assert.ok(wallGet.json.entries.some((e) => e.displayName === 'พี่เมย์'));
+    await req(`/api/gratitude-wall/${wallPost.json.entry.id}`, { method: 'DELETE', headers: { Cookie: cookieA } });
+
+    console.log('[QA-DEL 5] Testing Account Deletion CASCADE on World, Moods, Gratitude & Photos...');
     const delA = await req('/api/auth/account', { method: 'DELETE', headers: { Cookie: cookieA } });
     assert.strictEqual(delA.status, 200);
     const leftWorld = await dbGet('SELECT persona_id FROM persona_world WHERE persona_id = ?', [personaId]);
     const leftPhoto = await dbGet('SELECT id FROM persona_world_photos WHERE persona_id = ?', [personaId]);
+    const leftMood = await dbGet('SELECT id FROM mood_logs WHERE user_id = ?', [regA.json.user.id]);
+    const leftGrat = await dbGet('SELECT id FROM gratitude_notes WHERE user_id = ?', [regA.json.user.id]);
     assert.strictEqual(leftWorld, null, 'persona_world must cascade delete');
     assert.strictEqual(leftPhoto, null, 'persona_world_photos must cascade delete');
+    assert.strictEqual(leftMood, null, 'mood_logs must cascade delete');
+    assert.strictEqual(leftGrat, null, 'gratitude_notes must cascade delete');
 
     console.log('✅ ALL DUAL WEB + APP & PERSISTENT WORLD QA TESTS PASSED!');
   } finally {

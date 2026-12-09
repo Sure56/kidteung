@@ -1,13 +1,15 @@
-const CACHE_NAME = 'kidteung-static-v720';
+const CACHE_NAME = 'kidteung-static-v800';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
+  '/privacy.html',
   '/style.css',
   '/audio-engine.js',
   '/i18n.js',
   '/app.js',
   '/v5.js',
   '/v6.js',
+  '/v8.js',
   '/manifest.json',
   '/icon.svg',
   '/icon-192.png',

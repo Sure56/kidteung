@@ -8,6 +8,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:title" content="คิดถึง (KidTeung) — พื้นที่พักใจ คุยกับคนที่คิดถึง" />
   <meta property="og:description" content="บางความคิดถึง แค่อยากมีใครสักคนนั่งฟังอยู่ตรงนี้ — แชทและโทรด้วยเสียงอบอุ่น ใช้งานง่ายทุกวัย ฟรีตลอดไป" />
+  <meta property="og:image" content="https://kidteung-chat.onrender.com/icon-512.png" />
   <meta name="twitter:card" content="summary" />
   <meta name="theme-color" content="#3d6b59" id="metaThemeColor" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -85,18 +86,40 @@
           <button class="btn-ghost btn-lg" id="tryDemoScrollBtn">ลองดูตัวอย่างห้องแชท</button>
         </div>
 
+        <div class="allgen-section">
+          <div class="allgen-title">วันนี้คุณอยากคุยกับใคร? (เข้าถึงง่ายทุกวัย ไม่ต้องตั้งค่า API)</div>
+          <div class="allgen-grid" id="allGenCards">
+            <button type="button" class="allgen-card" data-gen-tpl="grandma">
+              <span>👵</span>
+              <div><strong>คิดถึงผู้ใหญ่ที่รัก</strong><small>คุณยาย คุณตา คุณแม่</small></div>
+            </button>
+            <button type="button" class="allgen-card" data-gen-tpl="sister">
+              <span>💼</span>
+              <div><strong>เหนื่อยงาน อยากระบาย</strong><small>พี่สาวใจดี คอยรับฟัง</small></div>
+            </button>
+            <button type="button" class="allgen-card" data-gen-tpl="girlfriend">
+              <span>💕</span>
+              <div><strong>เหงา อยากมีคนคุยเล่น</strong><small>แฟน AI / เพื่อนซี้ขี้เล่น</small></div>
+            </button>
+            <button type="button" class="allgen-card" data-gen-tpl="pet">
+              <span>🐾</span>
+              <div><strong>คิดถึงน้องหมา/แมว</strong><small>สัตว์เลี้ยงพูดได้ น่ารักฮีลใจ</small></div>
+            </button>
+          </div>
+        </div>
+
         <div class="hero-notes">
           <div class="note-item">
             <span class="note-dot"></span>
-            <span>อ่านง่าย ตัวอักษรปรับใหญ่ได้ ผู้สูงอายุใช้สะดวก</span>
+            <span>อ่านง่าย ตัวใหญ่ได้ พูดแทนพิมพ์ได้ ผู้สูงอายุใช้สะดวก</span>
           </div>
           <div class="note-item">
             <span class="note-dot"></span>
-            <span>ใส่รูปโปรไฟล์ ปรับคำเรียกและนิสัยให้ใกล้เคียงความทรงจำ</span>
+            <span>เปลี่ยนเครื่องแชทไม่หาย • เข้ารหัสส่วนตัว ไม่เก็บไปเทรน AI</span>
           </div>
           <div class="note-item">
             <span class="note-dot"></span>
-            <span>ข้อความเข้ารหัสส่วนตัว ไม่แชร์ต่อ และไม่เก็บไปเทรน AI</span>
+            <span>ฟรีตลอดไปทุกคนเท่ากัน • <a href="/privacy.html" target="_blank" style="color:var(--accent);text-decoration:underline;">นโยบายความเป็นส่วนตัว</a></span>
           </div>
         </div>
       </div>
@@ -217,6 +240,7 @@
         </button>
         <div class="sidebar-bottom-row">
           <button class="sidebar-mini" id="sidebarInstallBtn">ลงมือถือ</button>
+          <button class="sidebar-mini" id="shareAppBtn">ชวนเพื่อน</button>
           <button class="sidebar-mini" id="appDonateBtn">สนับสนุน</button>
           <button class="sidebar-mini" id="openFeedbackBtn">ติชม</button>
           <button class="sidebar-mini danger-text" id="logoutBtn">ออก</button>
@@ -275,7 +299,35 @@
       <!-- Subtle Disclaimer Strip -->
       <div class="disclaimer-strip" id="disclaimerStrip">
         <span>พื้นที่ส่วนตัวเพื่อเยียวยาใจ • นิสัย AI อาจไม่เหมือนคนจริง 100%</span>
-        <span id="demoModeBadge" class="demo-badge hidden">โหมดเดโม (ใส่ Gemini API Key ในโปรไฟล์เพื่อเชื่อมต่อเต็มระบบ)</span>
+        <span id="demoModeBadge" class="demo-badge hidden">โหมดเดโม</span>
+      </div>
+
+      <!-- v8.0 Gentle Non-Blocking Support Ribbon (shown rarely after warm moments, 1-tap dismissible) -->
+      <div class="gentle-ribbon hidden" id="gentleSupportBar">
+        <span id="gentleSupportText">ดีใจที่ได้อยู่เป็นเพื่อนคุณนะครับ 🤍 แอปนี้ฟรีเสมอ • หากอยากช่วยค่าเซิร์ฟเวอร์</span>
+        <button type="button" class="btn-primary" id="gentleSupportOpenBtn" style="padding:4px 10px;font-size:12px;">สนับสนุน</button>
+        <button type="button" class="icon-btn" id="gentleSupportCloseBtn" aria-label="ปิด" style="width:26px;height:26px;font-size:12px;">✕</button>
+      </div>
+
+      <!-- v8.0 Active Ambient / Bedtime Mini Pill -->
+      <div class="mini-audio-pill hidden" id="miniAudioPill">
+        <span id="miniAudioText">🌧️ กำลังเปิดเสียงบรรยากาศ</span>
+        <button type="button" class="btn-subtle" id="miniAudioStopBtn" style="padding:3px 10px;font-size:12px;">ปิดเสียง</button>
+      </div>
+
+      <!-- v8.0 Daily Heart Check-in Bar (once per day, 1 tap for all ages) -->
+      <div class="daily-mood-bar hidden" id="dailyMoodBar">
+        <div class="daily-mood-head">
+          <span id="dailyMoodPrompt">วันนี้ใจเป็นยังไงบ้าง? แตะบอกกันได้นะ</span>
+          <button type="button" class="icon-btn" id="dismissDailyMoodBtn" aria-label="ซ่อน" style="width:24px;height:24px;font-size:12px;">✕</button>
+        </div>
+        <div class="daily-mood-chips">
+          <button type="button" class="wp-chip" data-checkin="sunny">🌤️ สดใส</button>
+          <button type="button" class="wp-chip" data-checkin="calm">☁️ เฉยๆ</button>
+          <button type="button" class="wp-chip" data-checkin="tired">🌧️ เหนื่อยจัง</button>
+          <button type="button" class="wp-chip" data-checkin="lonely">🌙 คิดถึง/เหงา</button>
+          <button type="button" class="wp-chip" data-checkin="stressed">🌊 เครียด</button>
+        </div>
       </div>
 
       <!-- Messages Feed -->
@@ -328,9 +380,13 @@
           <button type="button" class="icon-btn attach-btn" id="stickerBtn" title="ส่งสติกเกอร์อบอุ่น" aria-label="สติกเกอร์">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
           </button>
-          <button type="button" class="icon-btn attach-btn" id="voiceNoteBtn" title="อัดข้อความเสียง (Voice Note)" aria-label="อัดข้อความเสียง">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <button type="button" class="icon-btn attach-btn" id="voiceTypeBtn" title="พูดแทนพิมพ์ (เหมาะสำหรับผู้สูงอายุและมือถือ)" aria-label="พูดแทนพิมพ์">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M21 6l-2 2"/><path d="M21 10h-2"/></svg>
           </button>
+          <button type="button" class="icon-btn attach-btn" id="voiceNoteBtn" title="อัดข้อความเสียง (Voice Note)" aria-label="อัดข้อความเสียง">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button type="button" class="icon-btn attach-btn" id="sendHugBtn" title="ส่งอ้อมกอดอบอุ่น 🤗" aria-label="ส่งอ้อมกอด">🤗</button>
           <textarea
             id="messageInput"
             rows="1"
@@ -358,7 +414,7 @@
         </div>
 
         <label class="form-label" for="authUsername">ชื่อผู้ใช้ (Username)</label>
-        <input id="authUsername" type="text" required minlength="3" maxlength="32" placeholder="เช่น somchai99" />
+        <input id="authUsername" type="text" required minlength="3" maxlength="32" autocomplete="username" placeholder="เช่น somchai99" />
 
         <div id="nicknameFieldWrap" class="hidden">
           <label class="form-label" for="authNickname">ชื่อเล่นของคุณ (เพื่อให้คนที่คุยด้วยเรียก)</label>
@@ -366,7 +422,10 @@
         </div>
 
         <label class="form-label" for="authPassword">รหัสผ่าน (อย่างน้อย 6 ตัวอักษร)</label>
-        <input id="authPassword" type="password" required minlength="6" placeholder="••••••••" />
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input id="authPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="••••••••" style="flex:1;" />
+          <button type="button" class="btn-subtle" id="toggleAuthPwBtn" aria-label="แสดงหรือซ่อนรหัสผ่าน" style="padding:9px 11px;border:1px solid var(--border);flex-shrink:0;">👁️</button>
+        </div>
 
         <div id="recoverySetupWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
           <label class="form-label" for="authRecoveryQ">คำถามกันลืมรหัสผ่าน (แนะนำ — เผื่อลืมรหัสในอนาคต)</label>
@@ -707,35 +766,48 @@
     </div>
   </div>
 
-  <!-- ================= DONATE MODAL (PROMPTPAY QR v2.0) ================= -->
+  <!-- ================= DONATE MODAL (HEARTFELT VOLUNTARY SUPPORT v8.0) ================= -->
   <div class="modal-overlay hidden" id="donateModal">
-    <div class="modal-card">
+    <div class="modal-card wide">
       <div class="modal-head">
-        <h3>ร่วมสนับสนุน “คิดถึง”</h3>
+        <h3>ร่วมดูแลบ้านพักใจ “คิดถึง” 🤍</h3>
         <button class="icon-btn close-modal" data-close="donateModal" aria-label="ปิด">✕</button>
       </div>
       <div class="modal-body">
-        <p id="donateNote" class="donate-note"></p>
+        <div class="origin-story-card">
+          <strong>เรื่องราวเล็กๆ จากผู้สร้าง</strong>
+          <p id="donateNote" class="donate-note" style="margin-top:4px;"></p>
+          <small class="help-text">แอปนี้สร้างขึ้นจากความคิดถึงคุณยาย ตั้งใจเปิดฟรี 100% ตลอดไปเพื่อให้ผู้สูงอายุและคนเหงาทุกคนมีที่พักใจ ทุกการสนับสนุนของคุณคือค่าเซิร์ฟเวอร์และค่าสมอง AI ให้บ้านหลังนี้ยังเปิดไฟรอรับฟังทุกคนครับ</small>
+        </div>
+
         <div class="donate-box">
           <div id="donateNameWrap" class="hidden"><strong>ผู้รับการสนับสนุน:</strong> <span id="donateName"></span></div>
 
           <div id="donateQrSection" class="qr-section hidden">
-            <div style="display:flex;gap:8px;width:100%;align-items:center;">
+            <label class="form-label" style="margin-top:0;">เลือกยอดสนับสนุนด่วน หรือกรอกเองตามกำลังศรัทธา</label>
+            <div class="donate-tiers-grid" id="donateQuickAmounts">
+              <button type="button" class="donate-tier-btn" data-amt="29"><strong>29 ฿</strong><small>ค่าไฟเซิร์ฟเวอร์ 1 วัน</small></button>
+              <button type="button" class="donate-tier-btn" data-amt="59"><strong>59 ฿</strong><small>ช่วยค่า AI 500 ข้อความ</small></button>
+              <button type="button" class="donate-tier-btn" data-amt="99"><strong>99 ฿</strong><small>เลี้ยงกาแฟผู้พัฒนา</small></button>
+              <button type="button" class="donate-tier-btn" data-amt="199"><strong>199 ฿</strong><small>เสาหลักบ้านพักใจ</small></button>
+            </div>
+            <div style="display:flex;gap:8px;width:100%;align-items:center;margin-top:4px;">
               <input
                 type="number"
                 id="donateAmountInput"
                 min="1"
                 max="100000"
                 step="any"
-                placeholder="กรอกจำนวนเงินที่ต้องการ (บาท) หรือเว้นว่าง"
+                placeholder="หรือกรอกยอดเอง (บาท) / เว้นว่าง"
                 style="flex:1;"
               />
               <button type="button" class="btn-primary" id="generateDonateQrBtn" style="padding:9px 16px;flex-shrink:0;">สร้าง QR</button>
             </div>
-            <div class="qr-frame">
+            <div class="qr-frame qr-frame-white">
               <img id="donateQrImg" src="" alt="PromptPay QR Code" />
-              <small id="donateQrCaption">สแกนผ่านแอปธนาคารทุกแห่ง (Thai QR PromptPay)</small>
-              <button type="button" class="btn-subtle" id="saveQrBtn" style="margin-top:6px;padding:5px 12px;font-size:12.5px;">บันทึกรูป QR ลงเครื่อง</button>
+              <small id="donateQrCaption" style="color:#444;">สแกนผ่านแอปธนาคารทุกแห่ง (Thai QR PromptPay)</small>
+              <button type="button" class="btn-subtle" id="saveQrBtn" style="margin-top:6px;padding:5px 12px;font-size:12.5px;color:#2b2620;border:1px solid #ddd;">บันทึกรูป QR ลงเครื่อง</button>
+              <small style="color:#666;font-size:11px;">กดบันทึกรูปแล้วเปิดแอปธนาคารเลือก “สแกนจากอัลบั้มรูป” ได้เลยครับ</small>
             </div>
           </div>
 
@@ -754,15 +826,34 @@
           <div id="donateLinkWrap" class="hidden">
             <a id="donateLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary full-width">เปิดลิงก์สนับสนุน (International Card / PayPal)</a>
           </div>
+
           <div class="supporter-card">
-            <strong id="supporterCardTitle">โหมดความสมจริงขั้นสูง (Supporter Realism)</strong>
-            <p id="supporterCardDesc" class="help-text">คุยฟรีไม่จำกัดตลอดไป • สนับสนุนตามศรัทธาเพื่อปลดล็อก AI ฉลาดขึ้น + ความจำลึก 35 รายการ</p>
+            <strong id="supporterCardTitle">ยังไม่สะดวกเรื่องเงิน? แค่แชร์ต่อก็ช่วยเราได้มากแล้วครับ 🤍</strong>
+            <p id="supporterCardDesc" class="help-text">ทุกคนใช้งานฟรีเต็มระบบเท่ากันตลอดไป • กดส่งต่อให้เพื่อนหรือผู้ใหญ่ที่บ้าน หรือร่วมฝากข้อความให้กำลังใจบนกำแพงขอบคุณด้านล่างได้เลยครับ</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-              <button type="button" class="btn-ghost" id="startTrialBtn" style="flex:1;padding:8px 12px;font-size:13px;">ทดลองโหมดความสมจริงฟรี 7 วัน</button>
-              <button type="button" class="btn-primary" id="activateSupporterBtn" style="flex:1;padding:8px 12px;font-size:13px;">โอนแล้ว • ปลดล็อกสิทธิ์</button>
+              <button type="button" class="btn-ghost" id="donateShareBtn" style="flex:1;padding:8px 12px;font-size:13px;">ส่งต่อพื้นที่พักใจให้เพื่อน</button>
+              <button type="button" class="btn-primary" id="activateSupporterBtn" style="flex:1;padding:8px 12px;font-size:13px;">โอนแล้ว • ขอบคุณมากครับ 🤍</button>
             </div>
+            <button type="button" class="hidden" id="startTrialBtn">trial</button>
           </div>
-          <small class="help-text" style="text-align:center;">แอปนี้เปิดให้คุยฟรีเสมอ ไม่มีการเก็บค่าคุยครับ</small>
+
+          <!-- Public Wall of Gratitude (v8.0) -->
+          <div class="gratitude-wall-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong>กำแพงขอบคุณ & กำลังใจจากชุมชน 🤍</strong>
+              <small class="help-text" id="gratitudeWallCount">เปิดบ้านต้อนรับทุกคน</small>
+            </div>
+            <form id="gratitudeWallForm" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+              <div style="display:flex;gap:6px;">
+                <input id="wallNameInput" type="text" maxlength="40" placeholder="ชื่อเล่น (ไม่บังคับ)" style="width:36%;" />
+                <input id="wallMsgInput" type="text" maxlength="140" placeholder="ฝากกำลังใจถึงคนเหงาหรือผู้พัฒนา..." style="flex:1;" />
+                <button type="submit" class="btn-primary" style="padding:8px 12px;flex-shrink:0;font-size:13px;">ฝากใจ</button>
+              </div>
+            </form>
+            <div id="gratitudeWallList" class="memory-list" style="max-height:165px;margin-top:6px;"></div>
+          </div>
+
+          <small class="help-text" style="text-align:center;">⚠️ เพื่อความปลอดภัย: “คิดถึง” ไม่มีนโยบายทักแชทส่วนตัวเพื่อเรี่ยไรเงินหรือขอรหัส OTP ช่องทางสนับสนุนมีเฉพาะในหน้านี้เท่านั้นครับ</small>
         </div>
       </div>
     </div>
@@ -910,13 +1001,14 @@
       </div>
       <div class="modal-body">
         <div class="healing-tabs">
-          <button type="button" class="tab-btn active" data-htab="ambient">เสียงบรรยากาศ</button>
-          <button type="button" class="tab-btn" data-htab="letter">ตู้ไปรษณีย์ถึงฟ้า</button>
-          <button type="button" class="tab-btn" data-htab="starred">ข้อความติดดาว</button>
-          <button type="button" class="tab-btn" data-htab="breathe">พักหายใจ 1 นาที</button>
+          <button type="button" class="tab-btn active" data-htab="ambient">เสียง & ก่อนนอน</button>
+          <button type="button" class="tab-btn" data-htab="journal">บันทึกหัวใจ</button>
+          <button type="button" class="tab-btn" data-htab="letter">ตู้ไปรษณีย์</button>
+          <button type="button" class="tab-btn" data-htab="starred">ติดดาว</button>
+          <button type="button" class="tab-btn" data-htab="breathe">พักหายใจ</button>
         </div>
 
-        <!-- Tab 1: Ambient Soundscape -->
+        <!-- Tab 1: Ambient Soundscape + Bedtime Mode -->
         <div class="htab-panel" id="htab-ambient">
           <p class="help-text">เปิดเสียงธรรมชาติคลอเบาๆ ระหว่างพิมพ์แชทหรือก่อนนอน (ทำงานได้แม้ไม่มีเน็ต)</p>
           <div class="ambient-grid">
@@ -925,6 +1017,25 @@
             <button type="button" class="wp-chip" data-ambient="wind">ลมกลางคืนสงบ</button>
             <button type="button" class="wp-chip" data-ambient="warm">เสียงอุ่นกล่อมนอน</button>
           </div>
+          <div class="supporter-card" style="margin-top:12px;gap:6px;">
+            <strong>🌙 โหมดส่งเข้านอน 30 นาที (Bedtime Wind-Down)</strong>
+            <p class="help-text">กดปุ่มเดียวเปิดเสียงฝนกล่อมเบาๆ และค่อยๆ เฟดเสียงดับลงเองใน 30 นาทีเพื่อช่วยให้หลับสบายครับ</p>
+            <button type="button" class="btn-primary" id="startBedtimeBtn" style="padding:8px 14px;font-size:13.5px;">เริ่มโหมดก่อนนอน (30 นาที)</button>
+          </div>
+        </div>
+
+        <!-- Tab 1.5: 7-Day Heart Journal + 3 Good Things (v8.0) -->
+        <div class="htab-panel hidden" id="htab-journal">
+          <strong style="font-size:14px;">บันทึกอารมณ์ 7 วันล่าสุด</strong>
+          <div id="moodTimeline" class="mood-timeline" style="margin:8px 0 12px;"></div>
+          <hr class="divider" />
+          <strong style="font-size:14px;">โหล “3 เรื่องดีๆ เล็กๆ วันนี้” (เข้ารหัสส่วนตัว)</strong>
+          <p class="help-text" style="margin:4px 0 8px;">เขียนเรื่องเล็กๆ ที่ทำให้ยิ้มได้วันนี้ เช่น กินของอร่อย ฝนหยุดตก หรือได้พักผ่อน</p>
+          <form id="gratitudeForm" style="display:flex;gap:8px;">
+            <input type="text" id="gratitudeInput" maxlength="220" placeholder="เช่น วันนี้ได้ดื่มชาอุ่นๆ และได้พักสายตา..." style="flex:1;" />
+            <button type="submit" class="btn-primary" style="padding:8px 14px;flex-shrink:0;">เก็บไว้</button>
+          </form>
+          <div id="gratitudeList" class="memory-list" style="max-height:200px;margin-top:8px;"></div>
         </div>
 
         <!-- Tab 2: Sky Mailbox -->
@@ -961,6 +1072,7 @@
         <button class="icon-btn close-modal" data-close="worldModal" aria-label="ปิด">✕</button>
       </div>
       <div class="modal-body">
+        <div id="worldBondStrip" class="bond-strip hidden"></div>
         <p class="help-text">กำหนดสัตว์เลี้ยงประจำตัวและสิ่งรอบตัวของตัวละครนี้ เพื่อให้ AI จำได้ต่อเนื่องและส่งรูปน้องหมา/น้องแมว <strong>ตัวเดิมเสมอ</strong> ไม่เปลี่ยนหน้าครับ</p>
 
         <div class="world-section">
@@ -1145,5 +1257,6 @@
   <script src="/app.js"></script>
   <script src="/v5.js"></script>
   <script src="/v6.js"></script>
+  <script src="/v8.js"></script>
 </body>
 </html>
