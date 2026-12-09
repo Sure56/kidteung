@@ -2096,3 +2096,71 @@ button, input, textarea, select {
     display: none;
   }
 }
+
+
+/* ================= v8.2 SENIOR EASY MODE (GIANT 3-BUTTON DOCK + EXTRA-LARGE READABLE UI) ================= */
+[data-senior="1"] {
+  --font-scale: 1.24;
+}
+[data-senior="1"] .disclaimer-strip,
+[data-senior="1"] #stickerBtn,
+[data-senior="1"] #voiceNoteBtn,
+[data-senior="1"] #sendHugBtn {
+  display: none !important;
+}
+[data-senior="1"] .senior-dock {
+  display: grid;
+}
+.senior-dock {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 10px 12px 6px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.senior-big-btn {
+  min-height: 54px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 10px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: transform 0.1s;
+}
+.senior-big-btn:active {
+  transform: scale(0.97);
+}
+.senior-big-btn.primary {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.senior-big-btn.primary.recording {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+.senior-big-btn.call {
+  background: #2e8b57;
+  color: #fff;
+  border-color: #2e8b57;
+}
+.senior-big-btn.auto {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.senior-exit-btn {
+  grid-column: 1 / -1;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 2px 0;
+  cursor: pointer;
+  text-decoration: underline;
+}

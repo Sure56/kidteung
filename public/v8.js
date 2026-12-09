@@ -487,3 +487,112 @@
     refreshGratitudeWall,
   };
 })();
+
+
+// ================= v8.2 SENIOR EASY MODE (GIANT 3-BUTTON DOCK + AUTO READ-ALOUD + SPEAK-AND-SEND) =================
+(function () {
+  let seniorMode = localStorage.getItem('kt_senior_mode') === '1';
+  let autoReadAloud = localStorage.getItem('kt_senior_autoread') !== '0';
+
+  function syncSeniorUi() {
+    document.documentElement.dataset.senior = seniorMode ? '1' : '0';
+    const dock = document.getElementById('seniorDock');
+    if (dock) dock.classList.toggle('hidden', !seniorMode);
+    const autoBtn = document.getElementById('seniorAutoReadBtn');
+    if (autoBtn) autoBtn.textContent = autoReadAloud ? '🔊 อ่านเอง: เปิด' : '🔇 อ่านเอง: ปิด';
+  }
+
+  function toggleSeniorMode(forceState) {
+    seniorMode = typeof forceState === 'boolean' ? forceState : !seniorMode;
+    localStorage.setItem('kt_senior_mode', seniorMode ? '1' : '0');
+    syncSeniorUi();
+    if (typeof showToast === 'function') {
+      showToast(
+        seniorMode
+          ? 'เปิดโหมดผู้สูงอายุแล้ว (ตัวโต + ปุ่มใหญ่ + อ่านข้อความให้ฟังอัตโนมัติ) 👵'
+          : 'กลับสู่โหมดปกติแล้วครับ'
+      );
+    }
+  }
+
+  document.getElementById('landingSeniorBtn')?.addEventListener('click', () => toggleSeniorMode());
+  document.getElementById('seniorModeBtn')?.addEventListener('click', () => toggleSeniorMode());
+  document.getElementById('seniorExitBtn')?.addEventListener('click', () => toggleSeniorMode(false));
+
+  document.getElementById('seniorCallBtn')?.addEventListener('click', () => {
+    document.getElementById('startCallBtn')?.click();
+  });
+
+  document.getElementById('seniorAutoReadBtn')?.addEventListener('click', () => {
+    autoReadAloud = !autoReadAloud;
+    localStorage.setItem('kt_senior_autoread', autoReadAloud ? '1' : '0');
+    if (!autoReadAloud && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    syncSeniorUi();
+    if (typeof showToast === 'function') {
+      showToast(autoReadAloud ? 'เปิดอ่านข้อความอัตโนมัติแล้วครับ 🔊' : 'ปิดการอ่านอัตโนมัติแล้ว');
+    }
+  });
+
+  // Giant "แตะเพื่อพูด" — listens in Thai and automatically sends the message so seniors don't have to hunt for tiny buttons!
+  let seniorRec = null;
+  let seniorListening = false;
+  const seniorSpeakBtn = document.getElementById('seniorSpeakBtn');
+
+  seniorSpeakBtn?.addEventListener('click', () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      document.getElementById('startCallBtn')?.click();
+      return;
+    }
+    if (seniorListening && seniorRec) {
+      try { seniorRec.stop(); } catch {}
+      return;
+    }
+    try {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      seniorRec = new SR();
+      seniorRec.lang = 'th-TH';
+      seniorRec.interimResults = false;
+      seniorRec.maxAlternatives = 1;
+      seniorRec.onstart = () => {
+        seniorListening = true;
+        seniorSpeakBtn.classList.add('recording');
+        seniorSpeakBtn.textContent = '🔴 กำลังฟัง... พูดได้เลย';
+      };
+      seniorRec.onresult = (ev) => {
+        const spoken = ev.results?.[0]?.[0]?.transcript?.trim() || '';
+        const input = document.getElementById('messageInput');
+        const form = document.getElementById('messageForm');
+        if (spoken && input && form) {
+          input.value = spoken;
+          form.dispatchEvent(new Event('submit', { cancelable: true }));
+        }
+      };
+      seniorRec.onerror = () => {
+        if (typeof showToast === 'function') showToast('ไม่ได้ยินเสียงครับ ลองแตะพูดใหม่อีกครั้งนะ');
+      };
+      seniorRec.onend = () => {
+        seniorListening = false;
+        seniorSpeakBtn.classList.remove('recording');
+        seniorSpeakBtn.textContent = '🎙️ แตะเพื่อพูด';
+      };
+      seniorRec.start();
+    } catch {
+      seniorListening = false;
+      seniorSpeakBtn.classList.remove('recording');
+      seniorSpeakBtn.textContent = '🎙️ แตะเพื่อพูด';
+    }
+  });
+
+  syncSeniorUi();
+
+  if (window.KidTeungV8) {
+    window.KidTeungV8.onAssistantReply = function (text) {
+      if (!seniorMode || !autoReadAloud || !text) return;
+      if (typeof callActive !== 'undefined' && callActive) return;
+      if (typeof window.ktSpeakMessage === 'function') {
+        window.ktSpeakMessage(text, null);
+      }
+    };
+  }
+})();

@@ -880,6 +880,10 @@ async function handleSendMessage(e) {
         }
         renderMessages();
         playChime('receive');
+        if (i === replyList.length - 1) {
+          const combined = replyList.map((r) => r.content).filter(Boolean).join(' ');
+          window.KidTeungV8?.onAssistantReply?.(combined);
+        }
       }
     }
 
@@ -1209,6 +1213,10 @@ async function sendVoiceNotePayload(audioDataUrl) {
         if (!currentMessages.some((m) => m.id === replyMsg.id)) currentMessages.push(replyMsg);
         renderMessages();
         playChime('receive');
+        if (i === replyList.length - 1) {
+          const combined = replyList.map((r) => r.content).filter(Boolean).join(' ');
+          window.KidTeungV8?.onAssistantReply?.(combined);
+        }
       }
     }
     const lastB = replyList[replyList.length - 1];
