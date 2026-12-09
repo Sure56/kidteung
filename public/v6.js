@@ -130,6 +130,14 @@
       btn.className = 'sticker-item';
       btn.innerHTML = `<span class="sticker-emoji">${st.emoji}</span><span>${st.label}</span>`;
       btn.addEventListener('click', () => {
+        if (st.emoji === '🤗') {
+          try { navigator.vibrate?.(18); } catch {}
+          const burst = document.createElement('div');
+          burst.className = 'hug-float-burst';
+          burst.textContent = '🤗🤍';
+          document.body.appendChild(burst);
+          setTimeout(() => burst.remove(), 1250);
+        }
         const input = document.getElementById('messageInput');
         const form = document.getElementById('messageForm');
         if (input && form) {

@@ -2083,8 +2083,16 @@ button, input, textarea, select {
   .allgen-grid {
     grid-template-columns: 1fr;
   }
+  .chat-composer {
+    gap: 4px;
+    padding: 6px 8px;
+  }
   .chat-composer .attach-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
+  }
+  #sendHugBtn,
+  #voiceNoteBtn {
+    display: none;
   }
 }

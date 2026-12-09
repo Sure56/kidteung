@@ -602,13 +602,15 @@ async function handleApi(req, res, urlObj) {
 
   // Public Wall of Gratitude (v8.0 — warm community thank-you wall, no login required to view!)
   if (method === 'GET' && pathname === '/api/gratitude-wall') {
+    const authUser = await getAuthUser(req).catch(() => null);
     const rows = await dbAll(
-      'SELECT id, display_name, message, created_at FROM gratitude_wall ORDER BY id DESC LIMIT 20'
+      'SELECT id, user_id, display_name, message, created_at FROM gratitude_wall ORDER BY id DESC LIMIT 20'
     );
     const entries = rows.map((r) => ({
       id: Number(r.id),
       displayName: r.display_name || 'ผู้ใจดีไม่ประสงค์ออกนาม',
       message: r.message || '',
+      isOwner: Boolean(authUser && r.user_id && Number(r.user_id) === Number(authUser.id)),
       createdAt: r.created_at,
     }));
     const countRow = await dbGet('SELECT COUNT(*) AS cnt FROM gratitude_wall');
@@ -954,6 +956,7 @@ async function handleApi(req, res, urlObj) {
   }
 
   if (method === 'DELETE' && pathname === '/api/auth/account') {
+    await dbRun('DELETE FROM gratitude_wall WHERE user_id = ?', [user.id]).catch(() => {});
     await dbRun('DELETE FROM users WHERE id = ?', [user.id]);
     return sendJson(res, 200, { ok: true }, { 'Set-Cookie': createSessionCookie('', 0, req) }, req);
   }

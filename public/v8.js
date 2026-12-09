@@ -354,14 +354,28 @@
       for (const item of entries) {
         const row = document.createElement('div');
         row.className = 'memory-item';
-        row.style.cssText = 'flex-direction:column;align-items:flex-start;gap:2px;';
+        const left = document.createElement('div');
+        left.style.cssText = 'display:flex;flex-direction:column;gap:2px;flex:1;';
         const msg = document.createElement('div');
         msg.textContent = `🤍 “${item.message}”`;
         const meta = document.createElement('small');
         meta.style.color = 'var(--muted)';
         meta.textContent = `— ${item.displayName}`;
-        row.appendChild(msg);
-        row.appendChild(meta);
+        left.appendChild(msg);
+        left.appendChild(meta);
+        row.appendChild(left);
+        if (item.isOwner) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'btn-subtle';
+          del.style.cssText = 'padding:3px 8px;font-size:11.5px;';
+          del.textContent = 'ลบ';
+          del.addEventListener('click', async () => {
+            await api(`/api/gratitude-wall/${item.id}`, { method: 'DELETE' });
+            refreshGratitudeWall();
+          });
+          row.appendChild(del);
+        }
         listEl.appendChild(row);
       }
     } catch {}
