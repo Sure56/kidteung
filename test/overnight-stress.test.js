@@ -211,13 +211,13 @@ async function run() {
     // Test voice call turn stays 100% separate from text chat
     const beforeVoice = await req(`/api/personas/${personaId}/messages`, { headers: { Cookie: cookie } });
     const countBefore = beforeVoice.json.messages.length;
-    const voiceRes = await req(`/api/personas/${personaId}/voice-turn`, {
+    const voiceRes = await req(`/api/personas/${personaId}/call-turn`, {
       method: 'POST',
       headers: { Cookie: cookie },
-      body: JSON.stringify({ transcript: 'ฮัลโหล เหนื่อยจังวันนี้' }),
+      body: JSON.stringify({ text: 'ฮัลโหล เหนื่อยจังวันนี้' }),
     });
     assert.strictEqual(voiceRes.status, 200);
-    assert.ok(voiceRes.json.replyText && voiceRes.json.replyText.length > 0);
+    assert.ok((voiceRes.json.reply || voiceRes.json.replyText || '').length > 0);
     const afterVoice = await req(`/api/personas/${personaId}/messages`, { headers: { Cookie: cookie } });
     assert.strictEqual(afterVoice.json.messages.length, countBefore, 'Voice call must NOT leak into text chat');
 
