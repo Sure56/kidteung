@@ -1927,10 +1927,12 @@ function bindEvents() {
 
     try {
       const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+      const starterTemplate = localStorage.getItem('kt_preferred_tpl') || 'grandma';
       const bodyPayload =
         authMode === 'login'
           ? { username, password }
-          : { username, password, nickname, recoveryQuestion, recoveryAnswer };
+          : { username, password, nickname, recoveryQuestion, recoveryAnswer, starterTemplate };
+      if (authMode === 'register') localStorage.removeItem('kt_preferred_tpl');
       const data = await api(endpoint, {
         method: 'POST',
         body: JSON.stringify(bodyPayload),
