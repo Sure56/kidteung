@@ -64,14 +64,15 @@ function computeNextProactiveAt(frequency = 'natural') {
   const now = Date.now();
   let minMs, maxMs;
   if (frequency === 'test') {
-    minMs = 45 * 1000;
-    maxMs = 90 * 1000;
+    minMs = 20 * 1000;
+    maxMs = 45 * 1000;
   } else if (frequency === 'often') {
-    minMs = 8 * 60 * 1000;
-    maxMs = 25 * 60 * 1000;
+    minMs = 90 * 1000;
+    maxMs = 4 * 60 * 1000;
   } else {
-    minMs = 25 * 60 * 1000;
-    maxMs = 90 * 60 * 1000;
+    // Natural responsive interval (3–10 mins) so users actually experience AI texting first!
+    minMs = 3 * 60 * 1000;
+    maxMs = 10 * 60 * 1000;
   }
   return now + Math.floor(minMs + Math.random() * (maxMs - minMs));
 }
@@ -214,86 +215,96 @@ function computeNextCallAt(frequency = 'natural') {
   return now + Math.floor(minMs + Math.random() * (maxMs - minMs));
 }
 
-function startProactiveScheduler() {
-  const timer = setInterval(async () => {
-    const userIdSet = new Set();
-    for (const [uid, clients] of sseClients.entries()) {
-      if (clients && clients.size) userIdSet.add(Number(uid));
+let lastCronTickAt = 0;
+
+async function runProactiveTick() {
+  const userIdSet = new Set();
+  for (const [uid, clients] of sseClients.entries()) {
+    if (clients && clients.size) userIdSet.add(Number(uid));
+  }
+  try {
+    const pushUsers = await dbAll('SELECT DISTINCT user_id FROM push_subscriptions LIMIT 200');
+    for (const row of pushUsers) {
+      if (row.user_id) userIdSet.add(Number(row.user_id));
     }
+  } catch {}
+
+  if (!userIdSet.size) return 0;
+  const now = Date.now();
+  let triggeredCount = 0;
+
+  for (const userId of userIdSet) {
     try {
-      const pushUsers = await dbAll('SELECT DISTINCT user_id FROM push_subscriptions LIMIT 200');
-      for (const row of pushUsers) {
-        if (row.user_id) userIdSet.add(Number(row.user_id));
+      const user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
+      if (!user) continue;
+
+      // 1. Check random proactive text/photo check-ins
+      const enabledPersonas = await dbAll(
+        'SELECT * FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+        [userId]
+      );
+
+      let triggeredThisTick = false;
+      for (const persona of enabledPersonas) {
+        const nextScheduled = Number(persona.next_proactive_at || 0);
+        if (!nextScheduled) {
+          const nextAt = computeNextProactiveAt(persona.proactive_frequency);
+          await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [nextAt, persona.id]);
+          continue;
+        }
+        if (now >= nextScheduled) {
+          triggerProactiveForPersona(user, persona).catch(() => {});
+          triggeredThisTick = true;
+          triggeredCount += 1;
+          break;
+        }
       }
-    } catch {}
 
-    if (!userIdSet.size) return;
-    const now = Date.now();
-
-    for (const userId of userIdSet) {
-      try {
-        const user = await dbGet('SELECT * FROM users WHERE id = ?', [userId]);
-        if (!user) continue;
-
-        // 1. Check random proactive text/photo check-ins
-        const enabledPersonas = await dbAll(
-          'SELECT * FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+      // 2. Check random AI Incoming Calls (v3.0)
+      if (!triggeredThisTick) {
+        const callPersonas = await dbAll(
+          'SELECT * FROM personas WHERE user_id = ? AND proactive_call_enabled = 1',
           [userId]
         );
-
-        let triggeredThisTick = false;
-        for (const persona of enabledPersonas) {
-          const nextScheduled = Number(persona.next_proactive_at || 0);
-          if (!nextScheduled) {
-            const nextAt = computeNextProactiveAt(persona.proactive_frequency);
-            await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [nextAt, persona.id]);
+        for (const persona of callPersonas) {
+          const nextCall = Number(persona.next_call_at || 0);
+          if (!nextCall) {
+            await dbRun('UPDATE personas SET next_call_at = ? WHERE id = ?', [
+              computeNextCallAt(persona.proactive_frequency),
+              persona.id,
+            ]);
             continue;
           }
-          if (now >= nextScheduled) {
-            triggerProactiveForPersona(user, persona).catch(() => {});
-            triggeredThisTick = true;
+          if (now >= nextCall) {
+            await dbRun('UPDATE personas SET next_call_at = ? WHERE id = ?', [
+              computeNextCallAt(persona.proactive_frequency),
+              persona.id,
+            ]);
+            pushUserEvent(userId, 'incoming_call', {
+              personaId: Number(persona.id),
+              personaName: persona.name,
+              relationship: persona.relationship,
+              avatarData: persona.avatar_data || '',
+            });
+            sendPushToUser(userId, {
+              title: `📞 ${persona.name} โทรหาคุณ`,
+              body: 'แตะเพื่อเปิดแชทรับสายคุยกันได้เลย',
+              personaId: Number(persona.id),
+              type: 'call',
+            }).catch(() => {});
+            triggeredCount += 1;
             break;
           }
         }
+      }
+    } catch {}
+  }
+  return triggeredCount;
+}
 
-        // 2. Check random AI Incoming Calls (v3.0)
-        if (!triggeredThisTick) {
-          const callPersonas = await dbAll(
-            'SELECT * FROM personas WHERE user_id = ? AND proactive_call_enabled = 1',
-            [userId]
-          );
-          for (const persona of callPersonas) {
-            const nextCall = Number(persona.next_call_at || 0);
-            if (!nextCall) {
-              await dbRun('UPDATE personas SET next_call_at = ? WHERE id = ?', [
-                computeNextCallAt(persona.proactive_frequency),
-                persona.id,
-              ]);
-              continue;
-            }
-            if (now >= nextCall) {
-              await dbRun('UPDATE personas SET next_call_at = ? WHERE id = ?', [
-                computeNextCallAt(persona.proactive_frequency),
-                persona.id,
-              ]);
-              pushUserEvent(userId, 'incoming_call', {
-                personaId: Number(persona.id),
-                personaName: persona.name,
-                relationship: persona.relationship,
-                avatarData: persona.avatar_data || '',
-              });
-              sendPushToUser(userId, {
-                title: `📞 ${persona.name} โทรหาคุณ`,
-                body: 'แตะเพื่อเปิดแชทรับสายคุยกันได้เลย',
-                personaId: Number(persona.id),
-                type: 'call',
-              }).catch(() => {});
-              break;
-            }
-          }
-        }
-      } catch {}
-    }
+function startProactiveScheduler() {
+  const timer = setInterval(() => {
+    runProactiveTick().catch(() => {});
   }, 10_000);
   timer.unref();
 }
@@ -679,6 +690,15 @@ async function handleApi(req, res, urlObj) {
   const method = req.method;
 
   // Health & Public Config
+  if (method === 'GET' && pathname === '/api/cron/proactive') {
+    const now = Date.now();
+    if (now - lastCronTickAt >= 30_000) {
+      lastCronTickAt = now;
+      runProactiveTick().catch(() => {});
+    }
+    return sendJson(res, 200, { ok: true, ts: now });
+  }
+
   if (method === 'GET' && pathname === '/api/health') {
     const alerts = getApiAlerts();
     return sendJson(res, 200, {
@@ -997,16 +1017,25 @@ async function handleApi(req, res, urlObj) {
     sseClients.get(user.id).add(res);
 
     try {
+      const now = Date.now();
       const enabled = await dbAll(
-        'SELECT id, proactive_frequency, next_proactive_at FROM personas WHERE user_id = ? AND proactive_enabled = 1',
+        'SELECT * FROM personas WHERE user_id = ? AND proactive_enabled = 1',
         [user.id]
       );
+      let welcomeBackTriggered = false;
       for (const p of enabled) {
-        if (!Number(p.next_proactive_at || 0)) {
+        const nextAt = Number(p.next_proactive_at || 0);
+        // Cap old 25-90m timers down to the new responsive 3-10m interval
+        if (!nextAt || nextAt - now > 12 * 60 * 1000) {
           await dbRun('UPDATE personas SET next_proactive_at = ? WHERE id = ?', [
             computeNextProactiveAt(p.proactive_frequency),
             p.id,
           ]);
+        } else if (!welcomeBackTriggered && now >= nextAt) {
+          welcomeBackTriggered = true;
+          setTimeout(() => {
+            triggerProactiveForPersona(user, p).catch(() => {});
+          }, 4000);
         }
       }
     } catch {}
